@@ -4,7 +4,7 @@ Urutan ini menempatkan keputusan keamanan dan kontrak data sebelum fitur transpo
 
 ## Fase 0: Keputusan dan review desain
 
-- [x] Pilih protokol E2EE mapan dan minta review keamanan sebelum implementasi produksi. **Dipilih:** Signal Protocol (`libsignal`, PQXDH/Double Ratchet). Klaim produksi tetap diblokir sampai pre-key bundle, penyimpanan ratchet persisten/atomik, manajemen sesi, dan review keamanan independen selesai.
+- [~] Pilih protokol E2EE mapan dan siapkan review keamanan sebelum implementasi produksi. **Dipilih:** Signal Protocol (`libsignal`, PQXDH/Double Ratchet). Review independen belum diminta/dilakukan; klaim produksi tetap diblokir sampai pre-key bundle, penyimpanan ratchet persisten/atomik, manajemen sesi, dan review selesai.
 - [x] Tetapkan alur verifikasi nomor, privasi discovery kontak, model metadata, retensi, dan penghapusan akun. Didokumentasikan di `SECURITY_DECISIONS.md` dan `API_SPEC.md` (OTP Twilio Verify opsional, UUID acak, discovery lokal tanpa nomor/fingerprint penuh, retensi 30 hari/default expiry, penghapusan akun+pesan via `DELETE /api/v1/users/me`).
 - [x] Validasi pilihan transport lokal serta batas platform Android/iOS melalui prototipe. **Keputusan awal:** adaptor `nearby` foreground dengan PIN/SAS; BLE connectionless tidak dipakai untuk ciphertext. Validasi perangkat nyata/background/baterai/interoperabilitas masih wajib sebelum klaim dukungan produksi.
 - [x] Bekukan kontrak API dan skema migrasi awal. `API_SPEC.md` + migrasi PostgreSQL awal (`users`, `messages`, `rate_limits`) dan skema Drift lokal (`local_messages`, `relay_packets`) tersedia.
@@ -16,7 +16,7 @@ Urutan ini menempatkan keputusan keamanan dan kontrak data sebelum fitur transpo
 - [x] Implementasi autentikasi dan WebSocket dengan validasi, rate limit, dan batas ukuran. (Bearer HS256, subprotocol WS auth, batas body/frame, rate limit DB per IP+path untuk POST, validasi envelope.)
 - [x] Implementasi awal insert idempoten, pending cursor, dan ACK delivery/read.
 
-Catatan progres: backend dasar dapat dikompilasi (`go test ./...` lulus). Masih diperlukan untuk produksi: provider OTP terkonfigurasi di lingkungan nyata, rate limit terdistribusi lintas instance, pengujian integrasi database, observability tanpa payload, dan hardening deployment/TLS/secret manager.
+Catatan progres: backend dasar dapat dikompilasi (`go test ./...` lulus). Rate limit memakai tabel PostgreSQL bersama lintas instance. Masih diperlukan untuk produksi: provider OTP terkonfigurasi di lingkungan nyata, pengujian integrasi database, observability tanpa payload, trusted client IP di belakang reverse proxy, dan hardening deployment/TLS/secret manager.
 
 ## Fase 2: Flutter offline-first
 
@@ -43,5 +43,7 @@ Catatan: adaptor peer ada sebagai prototipe foreground dengan SAS PIN. Item vali
 - [x] Implementasi TTL waktu, hop limit, deduplikasi, kuota, dan pembersihan queue relay. (Lokal: batas payload/hop/expiry, deduplikasi packet_id, kuota 500, cleanup expired/hop habis. Server: purge pesan expired/retensi dan cleanup rate-limit window.)
 - [ ] Uji alur multi-peer dan sinkronisasi ulang setelah koneksi pulih. (Unit test antrean relay/TTL/hop/deduplikasi dan resync otomatis setelah reconnect sudah ditambahkan; uji multi-perangkat nyata belum.)
 - [ ] Lakukan review keamanan, privasi, observability, dan pemulihan data sebelum rilis. (Checklist dan temuan awal ada di `SECURITY_REVIEW.md`; review independen dan item produksi masih terbuka.)
+
+Catatan verifikasi: analyzer Flutter dan web build lulus; `flutter test --no-pub` (4 tes Drift) lulus. Build APK debug tertahan di Gradle selama 525 detik tanpa output lanjutan dan dihentikan. iOS/Xcode, PostgreSQL/Docker, Twilio credentials, dan perangkat Android/iOS multi-peer tidak tersedia untuk tes nyata.
 
 Catatan: hardening awal ada di kode/dokumen, tetapi uji multi-peer nyata dan review keamanan independen masih wajib sebelum rilis.
