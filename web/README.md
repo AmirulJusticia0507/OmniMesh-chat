@@ -35,7 +35,7 @@ Lalu di terminal lain:
 
 ```powershell
 cd web
-Copy-Item .env.example .env.local   # default: NEXT_PUBLIC_API_URL=http://localhost:18080
+Copy-Item .env.example .env.local   # default: NEXT_PUBLIC_API_URL=http://localhost:18081
 npm install
 npm run dev                          # http://localhost:3000
 ```

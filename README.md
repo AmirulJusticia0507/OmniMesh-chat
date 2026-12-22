@@ -59,7 +59,7 @@ Client web PWA lengkap ada di `web/` (Next.js App Router + TypeScript + IndexedD
 
 ```powershell
 cd web
-Copy-Item .env.example .env.local   # NEXT_PUBLIC_API_URL, default http://localhost:18080
+Copy-Item .env.example .env.local   # NEXT_PUBLIC_API_URL, default http://localhost:18081
 npm install
 npm run dev                          # http://localhost:3000
 ```

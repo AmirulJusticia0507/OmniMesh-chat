@@ -12,7 +12,8 @@ export class ApiError extends Error {
 }
 
 const API_URL_STORAGE_KEY = 'omnimesh.apiBaseUrl';
-const FALLBACK_API_URL = 'http://localhost:18080';
+const FALLBACK_API_URL = 'http://localhost:18081';
+const LEGACY_LOCAL_API_URL = 'http://localhost:18080';
 
 export function defaultApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_URL ?? FALLBACK_API_URL).replace(/\/+$/, '');
@@ -22,7 +23,15 @@ export function apiBaseUrl(): string {
   if (typeof window !== 'undefined') {
     try {
       const saved = window.localStorage.getItem(API_URL_STORAGE_KEY);
-      if (saved) return saved.replace(/\/+$/, '');
+      if (saved) {
+        const normalized = saved.replace(/\/+$/, '');
+        const configured = defaultApiBaseUrl();
+        if (normalized === LEGACY_LOCAL_API_URL && configured !== LEGACY_LOCAL_API_URL) {
+          window.localStorage.setItem(API_URL_STORAGE_KEY, configured);
+          return configured;
+        }
+        return normalized;
+      }
     } catch {
       // Storage may be unavailable in private/restricted contexts.
     }
