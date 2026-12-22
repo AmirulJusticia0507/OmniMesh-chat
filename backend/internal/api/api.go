@@ -224,6 +224,7 @@ func (a *API) syncBatch(w http.ResponseWriter, r *http.Request) {
 	results := make([]store.ItemResult, 0, len(p.Messages))
 	sender := userID(r)
 	for _, m := range p.Messages {
+		m.SenderID = sender
 		res := store.ItemResult{ID: m.ID}
 		if !validMessage(m) {
 			res.Result = "rejected"
@@ -313,7 +314,7 @@ func (a *API) status(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_status", "status must be DELIVERED or READ")
 		return
 	}
-	ok, err := a.db.UpdateStatus(r.Context(), userID(r), id, p.Status)
+	sender, ok, err := a.db.UpdateStatus(r.Context(), userID(r), id, p.Status)
 	if err != nil {
 		fail(w, 500, "server_error", "could not update status")
 		return
@@ -321,6 +322,9 @@ func (a *API) status(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		fail(w, 404, "message_not_found", "message not found or status transition is invalid")
 		return
+	}
+	if sender != "" && sender != userID(r) {
+		a.deliver(sender, map[string]any{"type": "message.status", "message_id": id, "status": p.Status})
 	}
 	write(w, 200, map[string]string{"message_id": id, "status": p.Status})
 }

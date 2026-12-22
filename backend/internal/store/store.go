@@ -170,12 +170,12 @@ ORDER BY server_received_at,id LIMIT $4`, user, cursorTime, cursorIDValue, limit
 	}
 	return items, next, nextID, rows.Err()
 }
-func (s *Store) UpdateStatus(ctx context.Context, user, id, status string) (bool, error) {
-	var updated string
+func (s *Store) UpdateStatus(ctx context.Context, user, id, status string) (string, bool, error) {
+	var updated, sender string
 	err := s.db.QueryRowContext(ctx, `UPDATE messages SET status=$3, delivered_at=CASE WHEN $3 IN ('DELIVERED','READ') THEN COALESCE(delivered_at,NOW()) ELSE delivered_at END, read_at=CASE WHEN $3='READ' THEN COALESCE(read_at,NOW()) ELSE read_at END
-WHERE id=$1 AND recipient_id=$2 AND (($3='DELIVERED' AND status='SENT_SERVER') OR ($3='READ' AND status IN ('SENT_SERVER','DELIVERED')) OR status=$3) RETURNING id::text`, id, user, status).Scan(&updated)
+WHERE id=$1 AND recipient_id=$2 AND (($3='DELIVERED' AND status='SENT_SERVER') OR ($3='READ' AND status IN ('SENT_SERVER','DELIVERED')) OR status=$3) RETURNING id::text, sender_id::text`, id, user, status).Scan(&updated, &sender)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return "", false, nil
 	}
-	return err == nil, err
+	return sender, err == nil, err
 }
