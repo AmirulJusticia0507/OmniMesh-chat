@@ -15,7 +15,8 @@ Ini adalah **prototipe web**, bukan client produksi:
 
 - Onboarding/registrasi profil (nama tampilan + nomor E.164 opsional) dengan kunci identitas WebCrypto dan sidik jari yang bisa disalin.
 - Penyimpanan lokal IndexedDB: profil, vault kunci, kontak, pesan, antrean keluar (`QUEUED_LOCAL`).
-- Tambah/hapus kontak berdasarkan Account ID (UUID), daftar kontak dengan preview dan badge belum dibaca.
+- Tambah/hapus kontak berdasarkan Account ID (UUID) atau nomor telepon terverifikasi, tombol **Ambil dari kontak HP** (Contact Picker API; Chrome Android + HTTPS), daftar kontak dengan preview dan badge belum dibaca.
+  - Contact Picker API (`navigator.contacts.select(['name', 'tel'])`) tidak didukung di iOS Safari, Firefox, atau desktop. Kontak HP hanya memberi nama + nomor, bukan Account ID, jadi PWA mengirim nomor ke `POST /api/v1/contacts/lookup`; hanya akun yang nomornya sudah diverifikasi OTP yang bisa ditemukan. Nomor lokal `08xx` dinormalisasi ke `+62`.
 - Chat real-time lewat WebSocket (`omnimchat.auth.<JWT>` + `omnimchat.v1`), fallback sinkronisasi `sync-batch` + `pending`, status pesan (`QUEUED_LOCAL` → `SENT_SERVER` → `DELIVERED` → `READ`), retry pesan yang ditolak, dan ACK baca.
 - Indikator online/offline, reconnect otomatis dengan backoff, sinkronisasi saat tab kembali aktif.
 - Pengaturan: Account ID, sidik jari kunci, verifikasi nomor (OTP, butuh provider Twilio di backend), sinkronisasi manual, hapus data lokal, dan hapus akun di server.

@@ -4,6 +4,7 @@ import {
   confirmPhoneVerification,
   deleteAccount,
   fetchPending,
+  lookupContacts,
   registerUser,
   sendStatus,
   startPhoneVerification,
@@ -591,6 +592,69 @@ class MeshStore {
       contacts: sortContacts([contact, ...this.snapshot.contacts]),
       activePeerId: id,
     });
+  }
+
+  async lookupContactsByPhone(phones: string[]): Promise<
+    Array<{ userId: string; displayName: string; phone: string }>
+  > {
+    const profile = this.snapshot.profile;
+    if (!profile) throw new Error('Belum ada profil.');
+    const unique = Array.from(new Set(phones)).filter(Boolean);
+    if (unique.length === 0) return [];
+    const matches: Array<{ userId: string; displayName: string; phone: string }> = [];
+    for (let i = 0; i < unique.length; i += 50) {
+      const response = await lookupContacts(
+        apiBaseUrl(),
+        profile.token,
+        unique.slice(i, i + 50),
+      );
+      for (const match of response.matches) {
+        matches.push({
+          userId: match.user_id,
+          displayName: match.display_name,
+          phone: match.phone_number,
+        });
+      }
+    }
+    return matches;
+  }
+
+  async addContacts(
+    entries: Array<{ id: string; displayName: string }>,
+  ): Promise<{ added: number; existing: number }> {
+    const profile = this.snapshot.profile;
+    if (!profile) throw new Error('Belum ada profil.');
+    const db = await openMeshDb();
+    const known = new Set(this.snapshot.contacts.map((contact) => contact.id));
+    const added: Contact[] = [];
+    let existing = 0;
+    for (const entry of entries) {
+      const id = entry.id.trim().toLowerCase();
+      const displayName = entry.displayName.trim().slice(0, 80) || 'Kontak';
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+        continue;
+      }
+      if (id === profile.userId) continue;
+      if (known.has(id)) {
+        existing += 1;
+        continue;
+      }
+      const contact: Contact = {
+        id,
+        displayName,
+        addedAt: new Date().toISOString(),
+      };
+      await db.put('contacts', contact);
+      known.add(id);
+      added.push(contact);
+    }
+    if (added.length > 0) {
+      this.emit({
+        contacts: sortContacts([...added, ...this.snapshot.contacts]),
+        activePeerId: this.snapshot.activePeerId ?? added[0].id,
+      });
+    }
+    return { added: added.length, existing };
   }
 
   async removeContact(id: string): Promise<void> {

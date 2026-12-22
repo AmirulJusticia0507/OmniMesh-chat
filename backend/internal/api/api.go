@@ -52,6 +52,7 @@ func (a *API) Handler() http.Handler {
 	m.Handle("POST /api/v1/phone-verifications", a.auth(http.HandlerFunc(a.startVerification)))
 	m.Handle("POST /api/v1/phone-verifications/{id}/confirm", a.auth(http.HandlerFunc(a.confirmVerification)))
 	m.Handle("DELETE /api/v1/users/me", a.auth(http.HandlerFunc(a.deleteAccount)))
+	m.Handle("POST /api/v1/contacts/lookup", a.auth(http.HandlerFunc(a.lookupContacts)))
 	m.Handle("/api/v1/ws", a.auth(http.HandlerFunc(a.ws)))
 	m.Handle("/api/v1/messages/sync-batch", a.auth(http.HandlerFunc(a.syncBatch)))
 	m.Handle("/api/v1/messages/pending", a.auth(http.HandlerFunc(a.pending)))
@@ -102,6 +103,9 @@ func (a *API) rateLimit(next http.Handler) http.Handler {
 			limit := 60
 			if route == "/api/v1/users" {
 				limit = 20
+			}
+			if route == "/api/v1/contacts/lookup" {
+				limit = 30
 			}
 			allowed, err := a.db.AllowRequest(r.Context(), key, limit, 60)
 			if err != nil {
@@ -202,6 +206,48 @@ func (a *API) confirmVerification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	write(w, 200, map[string]string{"status": "verified"})
+}
+func (a *API) lookupContacts(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		PhoneNumbers []string `json:"phone_numbers"`
+	}
+	if !decode(w, r, &p) {
+		return
+	}
+	if len(p.PhoneNumbers) == 0 || len(p.PhoneNumbers) > 100 {
+		fail(w, 400, "invalid_request", "phone_numbers must contain between 1 and 100 numbers")
+		return
+	}
+	phones := make([]string, 0, len(p.PhoneNumbers))
+	seen := map[string]bool{}
+	for _, raw := range p.PhoneNumbers {
+		phone := strings.TrimSpace(raw)
+		if !validPhone(phone) {
+			fail(w, 400, "invalid_phone", "phone numbers must use E.164 format")
+			return
+		}
+		if !seen[phone] {
+			seen[phone] = true
+			phones = append(phones, phone)
+		}
+	}
+	matches, err := a.db.LookupVerifiedPhones(r.Context(), phones, userID(r))
+	if err != nil {
+		fail(w, 500, "server_error", "could not look up contacts")
+		return
+	}
+	write(w, 200, map[string]any{"matches": matches})
+}
+func validPhone(phone string) bool {
+	if len(phone) < 9 || len(phone) > 16 || phone[0] != '+' {
+		return false
+	}
+	for _, c := range phone[1:] {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	if err := a.db.DeleteUser(r.Context(), userID(r)); err != nil {

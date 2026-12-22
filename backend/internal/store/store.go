@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -63,6 +66,44 @@ func (s *Store) UserExists(ctx context.Context, id string) (bool, error) {
 	var ok bool
 	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)", id).Scan(&ok)
 	return ok, err
+}
+
+type ContactMatch struct {
+	ID          string `json:"user_id"`
+	DisplayName string `json:"display_name"`
+	Phone       string `json:"phone_number"`
+}
+
+// LookupVerifiedPhones returns only accounts whose phone number has completed
+// OTP verification. Pending or unverified numbers stay undiscoverable.
+func (s *Store) LookupVerifiedPhones(ctx context.Context, phones []string, excludeID string) ([]ContactMatch, error) {
+	matches := []ContactMatch{}
+	if len(phones) == 0 {
+		return matches, nil
+	}
+	args := make([]any, 0, len(phones)+1)
+	placeholders := make([]string, 0, len(phones))
+	for i, phone := range phones {
+		args = append(args, phone)
+		placeholders = append(placeholders, "$"+strconv.Itoa(i+1))
+	}
+	args = append(args, excludeID)
+	query := fmt.Sprintf(`SELECT id::text, display_name, phone_number_e164 FROM users
+WHERE phone_verified_at IS NOT NULL AND phone_number_e164 IN (%s) AND id <> $%d
+ORDER BY display_name, id`, strings.Join(placeholders, ","), len(phones)+1)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m ContactMatch
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.Phone); err != nil {
+			return nil, err
+		}
+		matches = append(matches, m)
+	}
+	return matches, rows.Err()
 }
 
 func (s *Store) VerifyPhone(ctx context.Context, userID, phone string) error {

@@ -29,6 +29,22 @@ Nomor telepon opsional sampai proses verifikasi dimulai. Respons `201` mengembal
 
 Provider prototipe: Twilio Verify, dikonfigurasi melalui `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, dan `TWILIO_VERIFY_SERVICE_SID`. Tanpa konfigurasi endpoint menjawab 503. Provider membatasi masa berlaku kode; aplikasi juga membatasi permintaan berdasarkan IP. Nomor baru ditandai verified setelah provider menyetujui kode dan cocok dengan nomor pada akun.
 
+## Pencarian kontak lewat nomor
+
+`POST /contacts/lookup` (Bearer)
+
+```json
+{"phone_numbers": ["+628123456789", "+14155552671"]}
+```
+
+Respons `200`:
+
+```json
+{"matches": [{"user_id": "uuid", "display_name": "Budi", "phone_number": "+628123456789"}]}
+```
+
+Hanya akun dengan nomor yang sudah terverifikasi (`phone_verified_at` terisi) yang dikembalikan; nomor yang masih pending atau belum terverifikasi tidak pernah muncul. Akun pemanggil sendiri tidak disertakan. Maksimal 100 nomor per permintaan, format E.164 wajib, dan endpoint dibatasi laju (30 permintaan/menit per IP). Respons selalu `200` dengan daftar `matches` kosong bila tidak ada yang cocok agar tidak membocorkan keberadaan nomor lewat status berbeda.
+
 ## Hapus akun
 
 `DELETE /users/me` (Bearer) menghapus akun serta pesan yang terkait dalam transaksi database. Token setelah penghapusan ditolak.

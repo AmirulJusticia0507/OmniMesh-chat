@@ -57,6 +57,30 @@ func TestDeleteRequiresAuth(t *testing.T) {
 	}
 }
 
+func TestLookupRequiresAuth(t *testing.T) {
+	a := New(nil, []byte(testSecret))
+	handler := a.auth(http.HandlerFunc(a.lookupContacts))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/contacts/lookup", strings.NewReader(`{"phone_numbers":["+628123456789"]}`))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != 401 {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestValidPhone(t *testing.T) {
+	for _, phone := range []string{"+628123456789", "+14155552671"} {
+		if !validPhone(phone) {
+			t.Fatalf("valid phone rejected: %s", phone)
+		}
+	}
+	for _, phone := range []string{"", "08123456789", "+62 812-3456-789", "+", "+123456", "+12345678901234567"} {
+		if validPhone(phone) {
+			t.Fatalf("invalid phone accepted: %s", phone)
+		}
+	}
+}
+
 func TestTokenRoundTripAndRejectsTampering(t *testing.T) {
 	a := New(nil, []byte(testSecret))
 	valid := a.token("user-1", time.Now().Add(time.Hour))

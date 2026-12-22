@@ -172,6 +172,24 @@ export function sendStatus(
   });
 }
 
+export interface ContactMatch {
+  user_id: string;
+  display_name: string;
+  phone_number: string;
+}
+
+export function lookupContacts(
+  baseUrl: string,
+  token: string,
+  phoneNumbers: string[],
+): Promise<{ matches: ContactMatch[] }> {
+  return request<{ matches: ContactMatch[] }>(baseUrl, '/api/v1/contacts/lookup', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ phone_numbers: phoneNumbers }),
+  });
+}
+
 export function startPhoneVerification(
   baseUrl: string,
   token: string,
