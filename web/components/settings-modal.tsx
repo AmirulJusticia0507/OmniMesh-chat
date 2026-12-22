@@ -6,6 +6,7 @@ import {
   Database,
   KeyRound,
   Loader2,
+  LogOut,
   Phone,
   RefreshCw,
   ShieldAlert,
@@ -290,8 +291,8 @@ export function SettingsModal({
 
         {wipeConfirm ? (
           <div className="alert alert-error" style={{ marginTop: 12 }}>
-            Hapus semua profil, kontak, dan pesan dari perangkat ini? Akun di server tidak
-            ikut terhapus dan tidak bisa dipulihkan dari perangkat ini.
+            Keluar akan menghapus profil, kunci identitas, kontak, dan pesan lokal dari perangkat
+            ini. Akun di server tetap ada, tetapi prototipe belum mendukung login kembali.
             <div className="modal-actions">
               <button
                 type="button"
@@ -305,7 +306,7 @@ export function SettingsModal({
                 className="btn btn-danger btn-sm"
                 onClick={() => void wipe()}
               >
-                Ya, hapus data lokal
+                Keluar dan hapus data lokal
               </button>
             </div>
           </div>
@@ -316,7 +317,7 @@ export function SettingsModal({
               className="btn btn-secondary btn-sm"
               onClick={() => setWipeConfirm(true)}
             >
-              <Trash2 size={14} aria-hidden /> Hapus data lokal saja
+              <LogOut size={14} aria-hidden /> Keluar dari perangkat
             </button>
           </div>
         )}
