@@ -44,7 +44,7 @@ npm install
 npm run dev                          # http://localhost:3000
 ```
 
-`NEXT_PUBLIC_API_URL` dibaca saat build/dev untuk browser. Tambahkan origin web (persis, tanpa wildcard) ke `ALLOWED_ORIGINS` backend, termasuk origin Vercel jika di-deploy. Service worker hanya didaftarkan pada build produksi (`npm run build && npm run start`), bukan saat `npm run dev`.
+`NEXT_PUBLIC_API_URL` dibaca saat build/dev sebagai default URL backend. URL backend juga dapat diubah langsung dari form onboarding dan disimpan di `localStorage` browser (`omnimesh.apiBaseUrl`), sehingga deployment Vercel bisa diarahkan ke backend publik tanpa build ulang. Tambahkan origin web (persis, tanpa wildcard) ke `ALLOWED_ORIGINS` backend, termasuk `https://omnimesh-chat.vercel.app` jika di-deploy ke Vercel. Service worker hanya didaftarkan pada build produksi (`npm run build && npm run start`), bukan saat `npm run dev`.
 
 ## Script
 
@@ -57,16 +57,14 @@ npm run dev                          # http://localhost:3000
 
 ## Deploy
 
-Deploy sebagai proyek Vercel terpisah dari build Flutter lama (jangan timpa proyek `omnimesh-chat` tanpa keputusan):
+PWA ini di-deploy ke proyek Vercel `omnimesh-chat` di <https://omnimesh-chat.vercel.app> (menggantikan deployment Flutter web statis di proyek yang sama). Framework preset proyek harus Next.js dengan root directory `web` bila deploy dari root repo; dari folder `web/` cukup jalankan:
 
 ```powershell
 cd web
-vercel link --yes --project omnimesh-chat-pwa
-vercel env add NEXT_PUBLIC_API_URL production   # isi URL HTTPS backend publik
-vercel deploy --prod
+vercel deploy --prod --yes --project omnimesh-chat --scope amirulputra0507-9703s-projects
 ```
 
-Backend Go harus memakai HTTPS/WSS publik dan origin Vercel PWA ditambahkan ke `ALLOWED_ORIGINS`. Tanpa backend publik, build Vercel hanya bisa memakai `http://localhost:18080` dan registrasi dari perangkat lain akan gagal.
+Backend Go harus memakai HTTPS/WSS publik dan origin Vercel PWA ditambahkan ke `ALLOWED_ORIGINS`. Tanpa backend publik, pengguna tetap bisa mengisi URL backend (misalnya `http://localhost:18080` untuk backend di komputer yang sama) di form onboarding. Jika URL backend diisi lewat form, origin `https://omnimesh-chat.vercel.app` tetap harus ada di `ALLOWED_ORIGINS` backend tersebut.
 
 ## Struktur
 

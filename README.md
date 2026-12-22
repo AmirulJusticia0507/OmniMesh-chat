@@ -42,19 +42,16 @@ Backend awal ada di `backend/`. Salin `backend/.env.example` ke `backend/.env` d
 
 `10.0.2.2:8080` adalah alamat backend lokal dari Android Emulator saja. Untuk Android Emulator pakai default ini dan pastikan server lokal hidup di komputer pada port 8080. Untuk HP fisik, pakai alamat LAN komputer (contoh `http://192.168.1.20:8080`) dan buka akses firewall. Untuk web/Vercel, pakai URL HTTPS backend publik. Build Vercel yang ada masih memakai default lokal, jadi registrasi dari sana gagal sampai build dibuat ulang memakai URL backend yang bisa dijangkau publik. Menambah `.env` tidak mengubah URL yang sudah tertanam di build Flutter.
 
-## Web demo (Vercel)
+## Web PWA (Next.js) di Vercel
 
-Build web statis Flutter sudah di-deploy ke Vercel di <https://omnimesh-chat.vercel.app>. Vercel hanya menghosting output statis `client/build/web`; backend Go + PostgreSQL + WebSocket tetap harus di-hosting terpisah (misalnya Fly.io, Render, Railway, atau VPS).
+PWA Next.js dari `web/` di-deploy ke Vercel di <https://omnimesh-chat.vercel.app> (proyek Vercel `omnimesh-chat`, menggantikan deployment web Flutter statis). Vercel hanya menghosting frontend Next.js; backend Go + PostgreSQL + WebSocket tetap harus di-hosting terpisah dengan HTTPS/WSS publik.
 
-Build yang ter-deploy saat ini memakai URL API default (`http://10.0.2.2:8080`), sehingga UI dapat dimuat tetapi panggilan backend belum berfungsi. Untuk menghubungkan web ke backend publik:
+Build produksi memakai `NEXT_PUBLIC_API_URL` sebagai default URL backend, tetapi URL backend juga bisa diisi/diubah langsung di form onboarding (disimpan di `localStorage` browser) sehingga deployment Vercel dapat diarahkan ke backend publik tanpa build ulang. Tambahkan `https://omnimesh-chat.vercel.app` ke `ALLOWED_ORIGINS` backend agar HTTP dan WebSocket dari browser diizinkan.
 
 ```powershell
-cd client
-flutter build web --release --dart-define=OMNIMESH_API_URL=https://<backend-host>
-vercel deploy build/web --prod --yes --project omnimesh-chat --scope amirulputra0507-9703s-projects
+cd web
+vercel deploy --prod --yes --project omnimesh-chat --scope amirulputra0507-9703s-projects
 ```
-
-Tambahkan juga `https://omnimesh-chat.vercel.app` ke `ALLOWED_ORIGINS` backend.
 
 ## Web PWA (Next.js)
 

@@ -11,11 +11,47 @@ export class ApiError extends Error {
   }
 }
 
+const API_URL_STORAGE_KEY = 'omnimesh.apiBaseUrl';
+const FALLBACK_API_URL = 'http://localhost:18080';
+
+export function defaultApiBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_URL ?? FALLBACK_API_URL).replace(/\/+$/, '');
+}
+
 export function apiBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:18080').replace(
-    /\/+$/,
-    '',
-  );
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(API_URL_STORAGE_KEY);
+      if (saved) return saved.replace(/\/+$/, '');
+    } catch {
+      // Storage may be unavailable in private/restricted contexts.
+    }
+  }
+  return defaultApiBaseUrl();
+}
+
+export function saveApiBaseUrl(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new Error('URL backend tidak valid. Contoh: https://api.contoh.com');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('URL backend harus diawali http:// atau https://.');
+  }
+  if (url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('URL backend hanya boleh berisi origin, contoh https://api.contoh.com.');
+  }
+  const normalized = url.origin;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(API_URL_STORAGE_KEY, normalized);
+    } catch {
+      throw new Error('Tidak dapat menyimpan URL backend di perangkat ini.');
+    }
+  }
+  return normalized;
 }
 
 async function request<T>(

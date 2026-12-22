@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { Loader2, ShieldAlert, Waypoints } from 'lucide-react';
-import { apiHost, friendlyError } from '@/lib/format';
+import { apiBaseUrl, saveApiBaseUrl } from '@/lib/api';
+import { friendlyError } from '@/lib/format';
 
 export function Onboarding({
   onRegister,
@@ -11,6 +12,7 @@ export function Onboarding({
 }) {
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
+  const [apiUrl, setApiUrl] = useState(() => apiBaseUrl());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,6 +22,7 @@ export function Onboarding({
     setError(null);
     setBusy(true);
     try {
+      saveApiBaseUrl(apiUrl);
       await onRegister({ displayName, phone });
     } catch (err) {
       setError(friendlyError(err));
@@ -95,6 +98,27 @@ export function Onboarding({
             </span>
           </div>
 
+          <div className="field">
+            <label htmlFor="api-url">URL backend</label>
+            <input
+              id="api-url"
+              className="input"
+              value={apiUrl}
+              onChange={(event) => setApiUrl(event.target.value)}
+              placeholder="https://api.contoh.com"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={busy}
+            />
+            <span className="hint">
+              Origin backend Go (HTTP/HTTPS). Untuk deployment Vercel, isi URL backend publik
+              yang mengizinkan origin ini di <code>ALLOWED_ORIGINS</code> (WebSocket otomatis
+              memakai WSS untuk URL HTTPS).
+            </span>
+          </div>
+
           <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
             {busy ? <Loader2 size={16} className="spin" aria-hidden /> : null}
             {busy ? 'Membuat akun…' : 'Buat akun di perangkat ini'}
@@ -102,8 +126,8 @@ export function Onboarding({
         </form>
 
         <p className="hint" style={{ marginTop: 16, marginBottom: 0 }}>
-          Backend: <code>{apiHost()}</code>. Akun prototipe tersimpan lokal dan belum punya
-          alur login ulang; menghapus data situs akan menghilangkan akses ke akun ini.
+          Akun prototipe tersimpan lokal dan belum punya alur login ulang; menghapus data
+          situs akan menghilangkan akses ke akun ini.
         </p>
       </div>
     </main>

@@ -12,7 +12,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { apiHost, formatTime, friendlyError } from '@/lib/format';
+import { apiBaseUrl } from '@/lib/api';
+import { formatTime, friendlyError } from '@/lib/format';
 import { meshStore } from '@/lib/mesh-store';
 import type { Profile } from '@/lib/types';
 import { CopyButton } from './copy-button';
@@ -159,8 +160,16 @@ export function SettingsModal({
           <dt>Dibuat</dt>
           <dd>{new Date(profile.createdAt).toLocaleString('id-ID')}</dd>
           <dt>Backend</dt>
-          <dd>{apiHost()}</dd>
+          <dd>
+            {apiBaseUrl()}
+            <div style={{ marginTop: 6 }}>
+              <CopyButton value={apiBaseUrl()} label="URL backend" />
+            </div>
+          </dd>
         </dl>
+        <p className="hint" style={{ marginTop: -6 }}>
+          Untuk mengganti URL backend, hapus data lokal lalu atur ulang saat onboarding.
+        </p>
         <div className="alert alert-info" role="note" style={{ display: 'flex', gap: 8 }}>
           <ShieldAlert size={16} aria-hidden style={{ flex: 'none', marginTop: 2 }} />
           <span>
