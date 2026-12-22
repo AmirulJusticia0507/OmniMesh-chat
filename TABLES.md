@@ -1,62 +1,91 @@
+# Skema Data (Draft)
 
-#### A. Database Lokal di Flutter (SQLite via Drift)
+Skema berikut konseptual; tipe dan migrasi final mengikuti implementasi. UUID dibuat acak/UUIDv7 jika tersedia. ID akun tidak diturunkan dari nomor telepon.
 
-**SQL**
+## Database lokal (SQLite/Drift)
 
 ```sql
--- Menyimpan profil sendiri & kontak yang dikenal
-CREATE TABLE contacts (
-    id TEXT PRIMARY KEY,            -- SHA-256 dari nomor telepon
-    phone_number TEXT UNIQUE NOT NULL,
+CREATE TABLE profile (
+    user_id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
-    public_key TEXT NOT NULL,       -- Untuk enkripsi E2EE
-    last_seen_at INTEGER,
-    is_verified INTEGER DEFAULT 0
+    phone_number TEXT,
+    phone_verified INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
 );
 
--- Menyimpan semua pesan (milik sendiri)
+CREATE TABLE contacts (
+    user_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    phone_number TEXT,
+    public_key_bundle TEXT NOT NULL,
+    key_fingerprint TEXT NOT NULL,
+    trust_state TEXT NOT NULL DEFAULT 'UNVERIFIED',
+    last_seen_at INTEGER
+);
+
 CREATE TABLE messages (
-    id TEXT PRIMARY KEY,            -- UUID v7
+    id TEXT PRIMARY KEY,
     sender_id TEXT NOT NULL,
-    receiver_id TEXT NOT NULL,
-    ciphertext TEXT NOT NULL,       -- Isi pesan terenkripsi
-    transport_type TEXT,            -- 'ONLINE' | 'MESH_BLE' | 'WIFI_DIRECT'
-    sync_status TEXT NOT NULL,      -- 'QUEUED' | 'RELAYED' | 'SENT' | 'DELIVERED' | 'READ'
-    created_at INTEGER NOT NULL     -- Unix timestamp (ms)
+    recipient_id TEXT NOT NULL,
+    ciphertext BLOB NOT NULL,
+    crypto_version INTEGER NOT NULL,
+    transport_type TEXT,
+    delivery_status TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER,
+    server_received_at INTEGER,
+    delivered_at INTEGER,
+    read_at INTEGER,
+    last_error_code TEXT
 );
 
--- Antrean pesan milik ORANG LAIN yang sedang numpang lewat (Mesh Relay)
+CREATE INDEX idx_messages_recipient_created
+    ON messages(recipient_id, created_at);
+
 CREATE TABLE mesh_relay_queue (
-    packet_id TEXT PRIMARY KEY,     -- UUID v7 pesan
-    target_id TEXT NOT NULL,        -- ID tujuan
-    encrypted_payload TEXT NOT NULL,
-    ttl INTEGER NOT NULL DEFAULT 5, -- Sisa lompatan
-    expires_at INTEGER NOT NULL     -- Hapus otomatis setelah 24-48 jam
+    packet_id TEXT PRIMARY KEY,
+    target_id TEXT NOT NULL,
+    encrypted_payload BLOB NOT NULL,
+    remaining_hops INTEGER NOT NULL CHECK (remaining_hops >= 0),
+    expires_at INTEGER NOT NULL,
+    stored_at INTEGER NOT NULL
 );
+
+CREATE INDEX idx_relay_expiry ON mesh_relay_queue(expires_at);
 ```
 
-#### B. Database Server di Golang (PostgreSQL)
+Kunci privat tidak disimpan di tabel SQLite biasa; gunakan penyimpanan kunci terlindungi platform. Terapkan enkripsi database lokal sesuai model ancaman dan kemampuan platform.
 
-**SQL**
+## PostgreSQL server
 
 ```sql
 CREATE TABLE users (
-    id VARCHAR(64) PRIMARY KEY,     -- SHA-256(phone_number)
-    phone_number VARCHAR(20) UNIQUE NOT NULL,
+    id UUID PRIMARY KEY,
     display_name VARCHAR(100) NOT NULL,
-    public_key TEXT NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    phone_number_e164 VARCHAR(20) UNIQUE,
+    phone_verified_at TIMESTAMPTZ,
+    public_key_bundle JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE messages (
-    id UUID PRIMARY KEY,            -- UUID v7 dari client
-    sender_id VARCHAR(64) REFERENCES users(id),
-    receiver_id VARCHAR(64) REFERENCES users(id),
-    ciphertext TEXT NOT NULL,
-    status VARCHAR(20) DEFAULT 'SENT',
+    id UUID PRIMARY KEY,
+    sender_id UUID NOT NULL REFERENCES users(id),
+    recipient_id UUID NOT NULL REFERENCES users(id),
+    ciphertext BYTEA NOT NULL,
+    crypto_version SMALLINT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'SENT_SERVER',
     created_at TIMESTAMPTZ NOT NULL,
-    server_received_at TIMESTAMPTZ DEFAULT NOW()
+    expires_at TIMESTAMPTZ,
+    server_received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    delivered_at TIMESTAMPTZ,
+    read_at TIMESTAMPTZ,
+    CHECK (status IN ('SENT_SERVER', 'DELIVERED', 'READ'))
 );
 
-CREATE INDEX idx_messages_receiver_status ON messages(receiver_id, status);
+CREATE INDEX idx_messages_pending
+    ON messages(recipient_id, server_received_at, id)
+    WHERE status = 'SENT_SERVER';
 ```
+
+Primary key `messages.id` memberi idempotensi. Pada konflik, server harus memastikan pengirim, penerima, dan digest envelope cocok; jangan mengubah pesan lama secara diam-diam. Kebijakan retensi/penghapusan pesan perlu ditetapkan sebelum peluncuran. Nomor telepon adalah data sensitif dan membutuhkan kontrol akses serta kebijakan retensi tersendiri.

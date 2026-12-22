@@ -1,20 +1,93 @@
+# API Specification (Draft)
 
-POST /api/v1/auth/register
+Base path: `/api/v1`. Semua endpoint menggunakan TLS. JSON memakai UTF-8. Timestamp adalah RFC 3339 UTC. Token autentikasi dikirim lewat `Authorization: Bearer <token>`; jangan taruh token di URL.
 
-Payload: { "phone_number": "08123456789", "display_name": "Budi", "public_key": "base64..." }
+## Identitas
 
-Fungsi: Registrasi cepat atau update nama/public key, mengembalikan JWT token.
+Server menerbitkan `user_id` acak (UUID). Nomor telepon bukan ID akun. Registrasi dan verifikasi nomor adalah alur terpisah; API registrasi tidak boleh menganggap nomor terverifikasi tanpa bukti verifikasi.
 
-GET /api/v1/ws?token=<JWT></jwt> (WebSocket)
+## Registrasi profil
 
-Kanal real-time dua arah untuk mengirim/menerima payload pesan dan pembaruan status (DELIVERED/READ).
+`POST /users`
 
-POST /api/v1/messages/sync-batch
+Payload:
 
-Payload: Array berisi pesan-pesan dari QUEUED_LOCAL maupun titipan mesh_relay_queue yang berhasil dibawa ke area berinternet.
+```json
+{
+  "display_name": "Budi",
+  "phone_number": "+628123456789",
+  "public_key_bundle": {"version": 1, "identity_key": "base64url..."}
+}
+```
 
-Response: Daftar message_id yang sukses masuk ke server sehingga HP bisa menandai status menjadi SENT_SERVER.
+Nomor telepon opsional sampai proses verifikasi dimulai. Respons `201` mengembalikan `user_id`, status verifikasi, dan token akses. Implementasi wajib membatasi laju percobaan serta tidak mengungkap apakah nomor tertentu terdaftar melalui respons yang berbeda.
 
-GET /api/v1/messages/pending?since=<timestamp></timestamp>
+## Verifikasi nomor
 
-Mengambil pesan yang dikirim orang lain saat perangkat pengguna sedang offline.
+- `POST /phone-verifications` meminta kode verifikasi.
+- `POST /phone-verifications/{verification_id}/confirm` memverifikasi kode.
+
+Payload dan integrasi penyedia OTP ditentukan saat implementasi. Kode harus berumur pendek, dibatasi percobaannya, dan tidak dicatat ke log.
+
+## WebSocket
+
+`GET /ws` dengan token dikirim melalui header `Authorization` saat handshake.
+
+Frame pesan yang diterima:
+
+```json
+{
+  "type": "message.send",
+  "message": {
+    "id": "019...",
+    "recipient_id": "uuid",
+    "ciphertext": "base64url...",
+    "crypto_version": 1,
+    "created_at": "2026-12-22T00:00:00Z",
+    "expires_at": "2026-12-23T00:00:00Z"
+  }
+}
+```
+
+Server mengambil `sender_id` dari token, bukan payload. Server mengirim `message.accepted` setelah penyimpanan persisten; pengiriman ke perangkat penerima menghasilkan `message.delivered`, dan tanda baca menghasilkan `message.read`. ACK harus memuat `message_id` dan waktu server. Frame invalid menerima error berkode; batas ukuran frame ditetapkan konfigurasi.
+
+## Sinkronisasi batch
+
+`POST /messages/sync-batch`
+
+```json
+{
+  "messages": [
+    {
+      "id": "019...",
+      "recipient_id": "uuid",
+      "ciphertext": "base64url...",
+      "crypto_version": 1,
+      "created_at": "2026-12-22T00:00:00Z",
+      "expires_at": "2026-12-23T00:00:00Z"
+    }
+  ]
+}
+```
+
+Respons `200` memberikan hasil per item: `accepted`, `duplicate`, atau kode penolakan. ID yang sudah diterima dengan isi berbeda ditolak sebagai konflik, bukan ditimpa. Ukuran batch dan envelope dibatasi.
+
+## Pesan tertunda
+
+`GET /messages/pending?cursor=<opaque>&limit=100`
+
+Mengambil pesan yang ditujukan ke pengguna terautentikasi. Respons memuat `messages` dan `next_cursor`; cursor stabil memungkinkan pagination tanpa mengandalkan jam perangkat. Pesan tidak dihapus hanya karena telah dibaca melalui halaman ini. Klien mengirim ACK delivery terpisah setelah penyimpanan lokal berhasil.
+
+## ACK status
+
+`POST /messages/{message_id}/status`
+
+```json
+{"status":"DELIVERED"}
+```
+
+Status yang dapat dikirim penerima: `DELIVERED` atau `READ`. Server memeriksa bahwa pengguna terautentikasi adalah penerima. Status tidak boleh mundur.
+
+## Error dan batas operasional
+
+Gunakan status HTTP standar dan objek `{ "error": { "code": "...", "message": "..." } }`. Terapkan autentikasi, otorisasi penerima, rate limit, validasi ukuran/format, timeout, dan kebijakan retensi. Isi ciphertext tidak boleh dimasukkan ke log aplikasi.
