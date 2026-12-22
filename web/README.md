@@ -24,16 +24,11 @@ Ini adalah **prototipe web**, bukan client produksi:
 
 ## Menjalankan lokal
 
-Prasyarat: Node.js 20+ dan backend Go + PostgreSQL berjalan (lihat README utama).
+Prasyarat: Docker Desktop dan Node.js 20+.
 
 ```powershell
-cd backend
-# contoh: PostgreSQL di port 55433, backend di 18080
-$env:DATABASE_URL='postgres://omnimchat:local-dev-only-change-me@127.0.0.1:55433/omnimchat?sslmode=disable'
-$env:JWT_SECRET='local-dev-secret-0123456789abcdefghijklmnopqrstuvwxyz'
-$env:ALLOWED_ORIGINS='http://localhost:3000,http://127.0.0.1:3000'
-$env:LISTEN_ADDR='0.0.0.0:18080'
-go run ./cmd/server
+Copy-Item backend/.env.example backend/.env
+docker compose --env-file backend/.env -f backend/docker-compose.yml up --build -d
 ```
 
 Lalu di terminal lain:
@@ -44,6 +39,8 @@ Copy-Item .env.example .env.local   # default: NEXT_PUBLIC_API_URL=http://localh
 npm install
 npm run dev                          # http://localhost:3000
 ```
+
+API Docker tersedia di `http://localhost:18081`; Compose menunggu PostgreSQL sehat sebelum memulai backend. Origin port `3000` dan `3001` sudah diizinkan untuk development lokal.
 
 `NEXT_PUBLIC_API_URL` dibaca saat build/dev sebagai default URL backend. URL backend juga dapat diubah langsung dari form onboarding dan disimpan di `localStorage` browser (`omnimesh.apiBaseUrl`), sehingga deployment Vercel bisa diarahkan ke backend publik tanpa build ulang. Tambahkan origin web (persis, tanpa wildcard) ke `ALLOWED_ORIGINS` backend, termasuk `https://omnimesh-chat.vercel.app` jika di-deploy ke Vercel. Service worker hanya didaftarkan pada build produksi (`npm run build && npm run start`), bukan saat `npm run dev`.
 
