@@ -40,6 +40,20 @@ OmniMesh Chat adalah proyek awal messenger Flutter dan Go untuk komunikasi onlin
 
 Backend awal ada di `backend/`. Jalankan PostgreSQL lokal dengan `docker compose -f backend/docker-compose.yml up -d`, lalu dari `backend/` set `DATABASE_URL` dan `JWT_SECRET` (minimal 32 karakter) dan jalankan `go run ./cmd/server`. Browser harus memakai `ALLOWED_ORIGINS` untuk host web yang persis. SMS OTP membutuhkan `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, dan `TWILIO_VERIFY_SERVICE_SID`. Target Flutter Android/iOS/web ada di `client/`; set URL server dengan `--dart-define=OMNIMESH_API_URL=https://host`. Analyzer, tes Drift, dan build web berhasil. Build APK debug tertahan di Gradle lebih dari 8 menit lalu dihentikan; iOS memerlukan Xcode/macOS.
 
+## Web demo (Vercel)
+
+Build web statis Flutter sudah di-deploy ke Vercel di <https://omnimesh-chat.vercel.app>. Vercel hanya menghosting output statis `client/build/web`; backend Go + PostgreSQL + WebSocket tetap harus di-hosting terpisah (misalnya Fly.io, Render, Railway, atau VPS).
+
+Build yang ter-deploy saat ini memakai URL API default (`http://10.0.2.2:8080`), sehingga UI dapat dimuat tetapi panggilan backend belum berfungsi. Untuk menghubungkan web ke backend publik:
+
+```powershell
+cd client
+flutter build web --release --dart-define=OMNIMESH_API_URL=https://<backend-host>
+vercel deploy build/web --prod --yes --project omnimesh-chat --scope amirulputra0507-9703s-projects
+```
+
+Tambahkan juga `https://omnimesh-chat.vercel.app` ke `ALLOWED_ORIGINS` backend.
+
 ## Catatan platform
 
 Jangkauan dan kemampuan koneksi lokal bervariasi menurut perangkat, OS, izin, dan kondisi lingkungan. Klaim jangkauan atau dukungan lintas platform harus didasarkan pada pengujian perangkat nyata. iOS dan Android memiliki batasan berbeda untuk operasi background dan koneksi peer.
