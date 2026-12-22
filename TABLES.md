@@ -52,6 +52,12 @@ CREATE TABLE mesh_relay_queue (
 );
 
 CREATE INDEX idx_relay_expiry ON mesh_relay_queue(expires_at);
+
+CREATE TABLE seen_packets (
+    packet_id TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL,
+    seen_at INTEGER NOT NULL
+);
 ```
 
 Kunci privat tidak disimpan di tabel SQLite biasa; gunakan penyimpanan kunci terlindungi platform. Terapkan enkripsi database lokal sesuai model ancaman dan kemampuan platform.

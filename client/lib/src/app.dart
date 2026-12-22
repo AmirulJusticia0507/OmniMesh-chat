@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:libsignal/libsignal.dart';
+import 'package:nearby/nearby.dart' show ConnectionRequest, Peer;
 
 import 'data/local_database.dart';
 import 'data/messenger_api.dart';
 import 'security/identity_vault.dart';
+import 'transport/nearby_mesh.dart';
 
 class OmniMeshApp extends StatefulWidget {
   const OmniMeshApp({super.key, required this.database, required this.vault});
@@ -232,14 +236,138 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  late final NearbyMesh nearby = NearbyMesh(
+    database: widget.database,
+    accountId: widget.accountId,
+    displayName: widget.name,
+  );
+  StreamSubscription<ConnectionRequest>? _connectionRequests;
   int queued = 0;
   bool syncing = false;
+  bool nearbyStarted = false;
   String? status;
 
   @override
   void initState() {
     super.initState();
+    _connectionRequests = nearby.connectionRequests.listen(
+      _handleConnectionRequest,
+    );
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    _connectionRequests?.cancel();
+    nearby.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleNearby() async {
+    try {
+      if (nearbyStarted) {
+        await nearby.stop();
+        if (mounted) setState(() => nearbyStarted = false);
+        return;
+      }
+      await nearby.start();
+      if (mounted) {
+        setState(() {
+          nearbyStarted = true;
+          status = 'Nearby aktif di foreground.';
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => status = 'Nearby tidak dapat dimulai: $e');
+    }
+  }
+
+  Future<String?> _askPin(String peerName, String expectedPin) async {
+    final input = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text('Periksa PIN dengan $peerName'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Bandingkan PIN ini secara langsung di kedua perangkat sebelum menerima koneksi.',
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              expectedPin,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: input,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Ketik PIN yang terlihat di perangkat lain',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tolak'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, input.text.trim()),
+            child: const Text('Cocok'),
+          ),
+        ],
+      ),
+    );
+    input.dispose();
+    return result;
+  }
+
+  Future<void> _handleConnectionRequest(ConnectionRequest request) async {
+    final enteredPin = await _askPin(
+      request.peer.displayName,
+      request.authenticationPin,
+    );
+    if (!mounted || enteredPin == null) {
+      await nearby.service.rejectConnection(request.peer.id);
+      return;
+    }
+    try {
+      final accepted = await nearby.acceptAfterPinCheck(request, enteredPin);
+      if (mounted) {
+        setState(
+          () => status = accepted
+              ? 'PIN cocok. Terhubung ke ${request.peer.displayName}.'
+              : 'PIN tidak cocok; koneksi ditolak.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => status = 'Koneksi ditolak: $e');
+    }
+  }
+
+  Future<void> _connectPeer(Peer peer) async {
+    try {
+      final connected = await nearby.connectPeer(
+        peer,
+        confirmPin: (pin) => _askPin(peer.displayName, pin),
+      );
+      if (mounted) {
+        setState(
+          () => status = connected
+              ? 'PIN cocok. Terhubung ke ${peer.displayName}.'
+              : 'Koneksi ke ${peer.displayName} gagal atau PIN tidak cocok.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => status = 'Koneksi ke ${peer.displayName} gagal: $e');
+      }
+    }
   }
 
   Future<void> _refresh() async {
@@ -368,6 +496,65 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(status!),
           ),
+        const SizedBox(height: 18),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(
+                  nearbyStarted
+                      ? Icons.bluetooth_connected
+                      : Icons.bluetooth_searching,
+                ),
+                title: const Text('Peer lokal (foreground)'),
+                subtitle: Text(
+                  nearbyStarted
+                      ? '${nearby.connectedPeers.length} peer terverifikasi tersambung. Bandingkan PIN sebelum mengirim.'
+                      : 'Izin BLE dan jaringan lokal diminta saat diaktifkan.',
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: _toggleNearby,
+                  child: Text(nearbyStarted ? 'Matikan' : 'Aktifkan'),
+                ),
+              ),
+              if (nearbyStarted)
+                StreamBuilder<List<Peer>>(
+                  stream: nearby.peers,
+                  initialData: const [],
+                  builder: (context, snapshot) {
+                    final peers = (snapshot.data ?? const <Peer>[])
+                        .where(
+                          (peer) =>
+                              peer.metadata['account_id'] != widget.accountId,
+                        )
+                        .toList();
+                    if (peers.isEmpty) {
+                      return const ListTile(
+                        title: Text('Mencari peer di sekitar…'),
+                      );
+                    }
+                    return Column(
+                      children: peers
+                          .map(
+                            (peer) => ListTile(
+                              leading: const Icon(Icons.person_search),
+                              title: Text(peer.displayName),
+                              subtitle: Text(
+                                'ID: ${peer.metadata['account_id'] ?? 'tidak tersedia'}',
+                              ),
+                              trailing: TextButton(
+                                onPressed: () => _connectPeer(peer),
+                                child: const Text('Sambungkan'),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: 18),
         const Text('Percakapan', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),

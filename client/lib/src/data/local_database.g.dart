@@ -1011,11 +1011,279 @@ class RelayPacketsCompanion extends UpdateCompanion<RelayPacket> {
   }
 }
 
+class $SeenPacketsTable extends SeenPackets
+    with TableInfo<$SeenPacketsTable, SeenPacket> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SeenPacketsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _packetIdMeta = const VerificationMeta(
+    'packetId',
+  );
+  @override
+  late final GeneratedColumn<String> packetId = GeneratedColumn<String>(
+    'packet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _seenAtMeta = const VerificationMeta('seenAt');
+  @override
+  late final GeneratedColumn<DateTime> seenAt = GeneratedColumn<DateTime>(
+    'seen_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [packetId, expiresAt, seenAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'seen_packets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SeenPacket> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('packet_id')) {
+      context.handle(
+        _packetIdMeta,
+        packetId.isAcceptableOrUnknown(data['packet_id']!, _packetIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_packetIdMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    if (data.containsKey('seen_at')) {
+      context.handle(
+        _seenAtMeta,
+        seenAt.isAcceptableOrUnknown(data['seen_at']!, _seenAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seenAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {packetId};
+  @override
+  SeenPacket map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SeenPacket(
+      packetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}packet_id'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      )!,
+      seenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}seen_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SeenPacketsTable createAlias(String alias) {
+    return $SeenPacketsTable(attachedDatabase, alias);
+  }
+}
+
+class SeenPacket extends DataClass implements Insertable<SeenPacket> {
+  final String packetId;
+  final DateTime expiresAt;
+  final DateTime seenAt;
+  const SeenPacket({
+    required this.packetId,
+    required this.expiresAt,
+    required this.seenAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['packet_id'] = Variable<String>(packetId);
+    map['expires_at'] = Variable<DateTime>(expiresAt);
+    map['seen_at'] = Variable<DateTime>(seenAt);
+    return map;
+  }
+
+  SeenPacketsCompanion toCompanion(bool nullToAbsent) {
+    return SeenPacketsCompanion(
+      packetId: Value(packetId),
+      expiresAt: Value(expiresAt),
+      seenAt: Value(seenAt),
+    );
+  }
+
+  factory SeenPacket.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SeenPacket(
+      packetId: serializer.fromJson<String>(json['packetId']),
+      expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+      seenAt: serializer.fromJson<DateTime>(json['seenAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'packetId': serializer.toJson<String>(packetId),
+      'expiresAt': serializer.toJson<DateTime>(expiresAt),
+      'seenAt': serializer.toJson<DateTime>(seenAt),
+    };
+  }
+
+  SeenPacket copyWith({
+    String? packetId,
+    DateTime? expiresAt,
+    DateTime? seenAt,
+  }) => SeenPacket(
+    packetId: packetId ?? this.packetId,
+    expiresAt: expiresAt ?? this.expiresAt,
+    seenAt: seenAt ?? this.seenAt,
+  );
+  SeenPacket copyWithCompanion(SeenPacketsCompanion data) {
+    return SeenPacket(
+      packetId: data.packetId.present ? data.packetId.value : this.packetId,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      seenAt: data.seenAt.present ? data.seenAt.value : this.seenAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SeenPacket(')
+          ..write('packetId: $packetId, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('seenAt: $seenAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(packetId, expiresAt, seenAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SeenPacket &&
+          other.packetId == this.packetId &&
+          other.expiresAt == this.expiresAt &&
+          other.seenAt == this.seenAt);
+}
+
+class SeenPacketsCompanion extends UpdateCompanion<SeenPacket> {
+  final Value<String> packetId;
+  final Value<DateTime> expiresAt;
+  final Value<DateTime> seenAt;
+  final Value<int> rowid;
+  const SeenPacketsCompanion({
+    this.packetId = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.seenAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SeenPacketsCompanion.insert({
+    required String packetId,
+    required DateTime expiresAt,
+    required DateTime seenAt,
+    this.rowid = const Value.absent(),
+  }) : packetId = Value(packetId),
+       expiresAt = Value(expiresAt),
+       seenAt = Value(seenAt);
+  static Insertable<SeenPacket> custom({
+    Expression<String>? packetId,
+    Expression<DateTime>? expiresAt,
+    Expression<DateTime>? seenAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (packetId != null) 'packet_id': packetId,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (seenAt != null) 'seen_at': seenAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SeenPacketsCompanion copyWith({
+    Value<String>? packetId,
+    Value<DateTime>? expiresAt,
+    Value<DateTime>? seenAt,
+    Value<int>? rowid,
+  }) {
+    return SeenPacketsCompanion(
+      packetId: packetId ?? this.packetId,
+      expiresAt: expiresAt ?? this.expiresAt,
+      seenAt: seenAt ?? this.seenAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (packetId.present) {
+      map['packet_id'] = Variable<String>(packetId.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (seenAt.present) {
+      map['seen_at'] = Variable<DateTime>(seenAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SeenPacketsCompanion(')
+          ..write('packetId: $packetId, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('seenAt: $seenAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$LocalDatabase extends GeneratedDatabase {
   _$LocalDatabase(QueryExecutor e) : super(e);
   $LocalDatabaseManager get managers => $LocalDatabaseManager(this);
   late final $LocalMessagesTable localMessages = $LocalMessagesTable(this);
   late final $RelayPacketsTable relayPackets = $RelayPacketsTable(this);
+  late final $SeenPacketsTable seenPackets = $SeenPacketsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1023,6 +1291,7 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     localMessages,
     relayPackets,
+    seenPackets,
   ];
 }
 
@@ -1553,6 +1822,177 @@ typedef $$RelayPacketsTableProcessedTableManager =
       RelayPacket,
       PrefetchHooks Function()
     >;
+typedef $$SeenPacketsTableCreateCompanionBuilder =
+    SeenPacketsCompanion Function({
+      required String packetId,
+      required DateTime expiresAt,
+      required DateTime seenAt,
+      Value<int> rowid,
+    });
+typedef $$SeenPacketsTableUpdateCompanionBuilder =
+    SeenPacketsCompanion Function({
+      Value<String> packetId,
+      Value<DateTime> expiresAt,
+      Value<DateTime> seenAt,
+      Value<int> rowid,
+    });
+
+class $$SeenPacketsTableFilterComposer
+    extends Composer<_$LocalDatabase, $SeenPacketsTable> {
+  $$SeenPacketsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get packetId => $composableBuilder(
+    column: $table.packetId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get seenAt => $composableBuilder(
+    column: $table.seenAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SeenPacketsTableOrderingComposer
+    extends Composer<_$LocalDatabase, $SeenPacketsTable> {
+  $$SeenPacketsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get packetId => $composableBuilder(
+    column: $table.packetId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get seenAt => $composableBuilder(
+    column: $table.seenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SeenPacketsTableAnnotationComposer
+    extends Composer<_$LocalDatabase, $SeenPacketsTable> {
+  $$SeenPacketsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get packetId =>
+      $composableBuilder(column: $table.packetId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get seenAt =>
+      $composableBuilder(column: $table.seenAt, builder: (column) => column);
+}
+
+class $$SeenPacketsTableTableManager
+    extends
+        RootTableManager<
+          _$LocalDatabase,
+          $SeenPacketsTable,
+          SeenPacket,
+          $$SeenPacketsTableFilterComposer,
+          $$SeenPacketsTableOrderingComposer,
+          $$SeenPacketsTableAnnotationComposer,
+          $$SeenPacketsTableCreateCompanionBuilder,
+          $$SeenPacketsTableUpdateCompanionBuilder,
+          (
+            SeenPacket,
+            BaseReferences<_$LocalDatabase, $SeenPacketsTable, SeenPacket>,
+          ),
+          SeenPacket,
+          PrefetchHooks Function()
+        > {
+  $$SeenPacketsTableTableManager(_$LocalDatabase db, $SeenPacketsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SeenPacketsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SeenPacketsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SeenPacketsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> packetId = const Value.absent(),
+                Value<DateTime> expiresAt = const Value.absent(),
+                Value<DateTime> seenAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SeenPacketsCompanion(
+                packetId: packetId,
+                expiresAt: expiresAt,
+                seenAt: seenAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String packetId,
+                required DateTime expiresAt,
+                required DateTime seenAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SeenPacketsCompanion.insert(
+                packetId: packetId,
+                expiresAt: expiresAt,
+                seenAt: seenAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SeenPacketsTable, SeenPacket>(table),
+                  BaseReferences<
+                    _$LocalDatabase,
+                    $SeenPacketsTable,
+                    SeenPacket
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SeenPacketsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalDatabase,
+      $SeenPacketsTable,
+      SeenPacket,
+      $$SeenPacketsTableFilterComposer,
+      $$SeenPacketsTableOrderingComposer,
+      $$SeenPacketsTableAnnotationComposer,
+      $$SeenPacketsTableCreateCompanionBuilder,
+      $$SeenPacketsTableUpdateCompanionBuilder,
+      (
+        SeenPacket,
+        BaseReferences<_$LocalDatabase, $SeenPacketsTable, SeenPacket>,
+      ),
+      SeenPacket,
+      PrefetchHooks Function()
+    >;
 
 class $LocalDatabaseManager {
   final _$LocalDatabase _db;
@@ -1561,4 +2001,6 @@ class $LocalDatabaseManager {
       $$LocalMessagesTableTableManager(_db, _db.localMessages);
   $$RelayPacketsTableTableManager get relayPackets =>
       $$RelayPacketsTableTableManager(_db, _db.relayPackets);
+  $$SeenPacketsTableTableManager get seenPackets =>
+      $$SeenPacketsTableTableManager(_db, _db.seenPackets);
 }

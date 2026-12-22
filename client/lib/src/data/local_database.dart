@@ -36,13 +36,29 @@ class RelayPackets extends Table {
   Set<Column<Object>> get primaryKey => {packetId};
 }
 
-@DriftDatabase(tables: [LocalMessages, RelayPackets])
+class SeenPackets extends Table {
+  TextColumn get packetId => text()();
+  DateTimeColumn get expiresAt => dateTime()();
+  DateTimeColumn get seenAt => dateTime()();
+  @override
+  Set<Column<Object>> get primaryKey => {packetId};
+}
+
+@DriftDatabase(tables: [LocalMessages, RelayPackets, SeenPackets])
 class LocalDatabase extends _$LocalDatabase {
   LocalDatabase() : super(driftDatabase(name: 'omnimchat_local'));
   LocalDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) => migrator.createAll(),
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) await migrator.createTable(seenPackets);
+    },
+  );
 
   Future<void> enqueue({
     required String id,
@@ -118,7 +134,7 @@ class LocalDatabase extends _$LocalDatabase {
         LocalMessagesCompanion(transportType: Value(transportType)),
       );
 
-  Future<void> storeRelay({
+  Future<bool> storeRelay({
     required String packetId,
     required String targetId,
     required String encryptedPayload,
@@ -132,11 +148,38 @@ class LocalDatabase extends _$LocalDatabase {
         expiresAt.isAfter(DateTime.now().add(const Duration(hours: 48)))) {
       throw ArgumentError('Relay packet exceeds size, hop, or expiry limits');
     }
-    await transaction(() async {
-      final existing = await (select(
-        relayPackets,
+    return transaction(() async {
+      await (delete(
+        seenPackets,
+      )..where((p) => p.expiresAt.isSmallerOrEqualValue(DateTime.now()))).go();
+      final seen = await (select(
+        seenPackets,
       )..where((p) => p.packetId.equals(packetId))).getSingleOrNull();
-      if (existing != null) return;
+      if (seen != null) return false;
+      final seenCountQuery = selectOnly(seenPackets)
+        ..addColumns([seenPackets.packetId.count()]);
+      final seenCount = await seenCountQuery
+          .map((row) => row.read(seenPackets.packetId.count()) ?? 0)
+          .getSingle();
+      if (seenCount >= 2000) {
+        final oldestSeen =
+            await (select(seenPackets)
+                  ..orderBy([(p) => OrderingTerm.asc(p.seenAt)])
+                  ..limit(1))
+                .getSingleOrNull();
+        if (oldestSeen != null) {
+          await (delete(
+            seenPackets,
+          )..where((p) => p.packetId.equals(oldestSeen.packetId))).go();
+        }
+      }
+      await into(seenPackets).insert(
+        SeenPacketsCompanion.insert(
+          packetId: packetId,
+          expiresAt: expiresAt,
+          seenAt: DateTime.now(),
+        ),
+      );
       final countQuery = selectOnly(relayPackets)
         ..addColumns([relayPackets.packetId.count()]);
       final count = await countQuery
@@ -165,6 +208,7 @@ class LocalDatabase extends _$LocalDatabase {
         ),
         mode: InsertMode.insertOrIgnore,
       );
+      return true;
     });
   }
 

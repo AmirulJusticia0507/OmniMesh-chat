@@ -54,25 +54,42 @@ void main() {
   test('relay queue deduplicates, limits hops and cleans up', () async {
     final now = DateTime.now();
     final expires = now.add(const Duration(hours: 1));
-    await db.storeRelay(
-      packetId: 'p1',
-      targetId: 'peer',
-      encryptedPayload: 'x' * 10,
-      remainingHops: 2,
-      expiresAt: expires,
+    expect(
+      await db.storeRelay(
+        packetId: 'p1',
+        targetId: 'peer',
+        encryptedPayload: 'x' * 10,
+        remainingHops: 2,
+        expiresAt: expires,
+      ),
+      isTrue,
     );
-    await db.storeRelay(
-      packetId: 'p1',
-      targetId: 'peer',
-      encryptedPayload: 'y' * 10,
-      remainingHops: 2,
-      expiresAt: expires,
+    expect(
+      await db.storeRelay(
+        packetId: 'p1',
+        targetId: 'peer',
+        encryptedPayload: 'y' * 10,
+        remainingHops: 2,
+        expiresAt: expires,
+      ),
+      isFalse,
     );
     expect((await db.activeRelays()).length, 1);
     await db.decrementRelay('p1');
     expect((await db.activeRelays()).single.remainingHops, 1);
     await db.decrementRelay('p1');
     expect(await db.activeRelays(), isEmpty);
+    await db.deleteRelay('p1');
+    expect(
+      await db.storeRelay(
+        packetId: 'p1',
+        targetId: 'peer',
+        encryptedPayload: 'x' * 10,
+        remainingHops: 2,
+        expiresAt: expires,
+      ),
+      isFalse,
+    );
     expect(
       () => db.storeRelay(
         packetId: 'p2',
@@ -92,6 +109,31 @@ void main() {
         expiresAt: now.subtract(const Duration(seconds: 1)),
       ),
       throwsArgumentError,
+    );
+  });
+
+  test('seen packet ids survive relay queue deletion until expiry', () async {
+    final expires = DateTime.now().add(const Duration(hours: 1));
+    expect(
+      await db.storeRelay(
+        packetId: 'p-seen',
+        targetId: 'peer',
+        encryptedPayload: 'opaque',
+        remainingHops: 3,
+        expiresAt: expires,
+      ),
+      isTrue,
+    );
+    await db.deleteRelay('p-seen');
+    expect(
+      await db.storeRelay(
+        packetId: 'p-seen',
+        targetId: 'peer',
+        encryptedPayload: 'opaque',
+        remainingHops: 3,
+        expiresAt: expires,
+      ),
+      isFalse,
     );
   });
 }

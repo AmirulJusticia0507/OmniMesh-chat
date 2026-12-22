@@ -33,7 +33,8 @@ Catatan progres: backend dasar dapat dikompilasi (`go test ./...` lulus). Rate l
 ## Fase 4: Peer transport
 
 - [x] Buat adaptor untuk platform yang dipilih dan dokumentasikan dukungan OS/perangkat. (Adaptor `nearby` foreground; dokumentasi batasan di README/SECURITY_DECISIONS.)
-- [ ] Validasi izin, background behavior, konsumsi baterai, dan transfer pesan langsung.
+- [x] Implementasikan permintaan izin runtime dan UI discovery/koneksi dengan verifikasi SAS sebelum peer dipercaya. (Perubahan prototipe tersedia di klien.)
+- [ ] Validasi izin, background behavior, konsumsi baterai, dan transfer pesan langsung pada perangkat nyata. (Belum ada perangkat; transport masih foreground dan alur E2EE belum terhubung ke UI chat.)
 - [ ] Ukur performa pada perangkat nyata; hindari klaim jangkauan sebelum hasil tersedia.
 
 Catatan: adaptor peer ada sebagai prototipe foreground dengan SAS PIN. Item validasi perangkat nyata belum dapat diselesaikan di lingkungan ini.
@@ -44,6 +45,6 @@ Catatan: adaptor peer ada sebagai prototipe foreground dengan SAS PIN. Item vali
 - [ ] Uji alur multi-peer dan sinkronisasi ulang setelah koneksi pulih. (Unit test antrean relay/TTL/hop/deduplikasi dan resync otomatis setelah reconnect sudah ditambahkan; uji multi-perangkat nyata belum.)
 - [ ] Lakukan review keamanan, privasi, observability, dan pemulihan data sebelum rilis. (Checklist dan temuan awal ada di `SECURITY_REVIEW.md`; review independen dan item produksi masih terbuka.)
 
-Catatan verifikasi: analyzer Flutter dan web build lulus; `flutter test --no-pub` (4 tes Drift) lulus. Build APK debug tertahan di Gradle selama 525 detik tanpa output lanjutan dan dihentikan. iOS/Xcode, PostgreSQL/Docker, Twilio credentials, dan perangkat Android/iOS multi-peer tidak tersedia untuk tes nyata.
+Catatan verifikasi sebelumnya: analyzer Flutter dan web build lulus; `flutter test --no-pub` (4 tes Drift) lulus. Build APK debug tertahan di Gradle selama 525 detik tanpa output lanjutan dan dihentikan. Jalankan ulang verifikasi klien setelah perubahan Fase 4 ini. iOS/Xcode, PostgreSQL/Docker, Twilio credentials, dan perangkat Android/iOS multi-peer tidak tersedia untuk tes nyata.
 
 Catatan: hardening awal ada di kode/dokumen, tetapi uji multi-peer nyata dan review keamanan independen masih wajib sebelum rilis.
