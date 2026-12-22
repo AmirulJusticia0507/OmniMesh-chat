@@ -41,7 +41,7 @@ Catatan: adaptor peer ada sebagai prototipe foreground dengan SAS PIN. Item vali
 ## Fase 5: Relay dan hardening
 
 - [x] Implementasi TTL waktu, hop limit, deduplikasi, kuota, dan pembersihan queue relay. (Lokal: batas payload/hop/expiry, deduplikasi packet_id, kuota 500, cleanup expired/hop habis. Server: purge pesan expired/retensi dan cleanup rate-limit window.)
-- [ ] Uji alur multi-peer dan sinkronisasi ulang setelah koneksi pulih.
-- [ ] Lakukan review keamanan, privasi, observability, dan pemulihan data sebelum rilis.
+- [ ] Uji alur multi-peer dan sinkronisasi ulang setelah koneksi pulih. (Unit test antrean relay/TTL/hop/deduplikasi dan resync otomatis setelah reconnect sudah ditambahkan; uji multi-perangkat nyata belum.)
+- [ ] Lakukan review keamanan, privasi, observability, dan pemulihan data sebelum rilis. (Checklist dan temuan awal ada di `SECURITY_REVIEW.md`; review independen dan item produksi masih terbuka.)
 
 Catatan: hardening awal ada di kode/dokumen, tetapi uji multi-peer nyata dan review keamanan independen masih wajib sebelum rilis.

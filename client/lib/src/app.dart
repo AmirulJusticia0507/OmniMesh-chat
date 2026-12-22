@@ -41,14 +41,11 @@ class _OmniMeshAppState extends State<OmniMeshApp> {
         );
         try {
           await api.connect(
-            onNewMessage: (_) async {
-              try {
-                await api.fetchPending();
-              } catch (_) {}
+            onNewMessage: (_) {
+              if (mounted) setState(() {});
             },
           );
-          await api.syncOutbox();
-          await api.fetchPending();
+          await api.syncAll();
         } catch (_) {}
       }
     } catch (e) {
@@ -256,11 +253,7 @@ class _HomePageState extends State<HomePage> {
       status = null;
     });
     try {
-      await widget.api.syncOutbox();
-      String? cursor;
-      do {
-        cursor = await widget.api.fetchPending(cursor: cursor);
-      } while (cursor != null);
+      await widget.api.syncAll();
       status = 'Sinkronisasi selesai.';
     } catch (e) {
       status = 'Sinkronisasi gagal: $e';

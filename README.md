@@ -34,10 +34,11 @@ OmniMesh Chat adalah proyek awal messenger Flutter dan Go untuk komunikasi onlin
 - [Rencana kerja](TODO.md)
 - [Aturan kerja agent](AGENTS.md)
 - [Keputusan keamanan](SECURITY_DECISIONS.md)
+- [Checklist review keamanan](SECURITY_REVIEW.md)
 
 ## Backend awal
 
-Backend awal ada di `backend/`. Jalankan PostgreSQL lokal dengan `docker compose -f backend/docker-compose.yml up -d`, lalu dari `backend/` set `DATABASE_URL` dan `JWT_SECRET` (minimal 32 karakter) dan jalankan `go run ./cmd/server`. SMS OTP membutuhkan `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, dan `TWILIO_VERIFY_SERVICE_SID`. Target Flutter Android/iOS/web ada di `client/`; set URL server dengan `--dart-define=OMNIMESH_API_URL=https://host`. Build web dan analyzer saat ini dapat dijalankan; iOS memerlukan Xcode/macOS.
+Backend awal ada di `backend/`. Jalankan PostgreSQL lokal dengan `docker compose -f backend/docker-compose.yml up -d`, lalu dari `backend/` set `DATABASE_URL` dan `JWT_SECRET` (minimal 32 karakter) dan jalankan `go run ./cmd/server`. Browser harus memakai `ALLOWED_ORIGINS` untuk host web yang persis. SMS OTP membutuhkan `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, dan `TWILIO_VERIFY_SERVICE_SID`. Target Flutter Android/iOS/web ada di `client/`; set URL server dengan `--dart-define=OMNIMESH_API_URL=https://host`. Analyzer dan build web berhasil; Android sedang diverifikasi, iOS memerlukan Xcode/macOS.
 
 ## Catatan platform
 

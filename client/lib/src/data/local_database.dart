@@ -3,6 +3,14 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 part 'local_database.g.dart';
 
+const _statusIndex = <String, int>{
+  'QUEUED_LOCAL': 0,
+  'RELAYED_MESH': 1,
+  'SENT_SERVER': 2,
+  'DELIVERED': 3,
+  'READ': 4,
+};
+
 class LocalMessages extends Table {
   TextColumn get id => text()();
   TextColumn get senderId => text()();
@@ -31,6 +39,7 @@ class RelayPackets extends Table {
 @DriftDatabase(tables: [LocalMessages, RelayPackets])
 class LocalDatabase extends _$LocalDatabase {
   LocalDatabase() : super(driftDatabase(name: 'omnimchat_local'));
+  LocalDatabase.forTesting(super.executor);
 
   @override
   int get schemaVersion => 1;
@@ -43,8 +52,12 @@ class LocalDatabase extends _$LocalDatabase {
     required int cryptoVersion,
     required DateTime createdAt,
     DateTime? expiresAt,
+    String status = 'QUEUED_LOCAL',
+    String? transportType,
   }) async {
-    await into(localMessages).insertOnConflictUpdate(
+    // insertOrIgnore keeps retries safe: an existing message (for example one
+    // already DELIVERED/READ) is never reset back to a queued status.
+    await into(localMessages).insert(
       LocalMessagesCompanion.insert(
         id: id,
         senderId: senderId,
@@ -53,7 +66,10 @@ class LocalDatabase extends _$LocalDatabase {
         cryptoVersion: cryptoVersion,
         createdAt: createdAt,
         expiresAt: Value(expiresAt),
+        status: Value(status),
+        transportType: Value(transportType),
       ),
+      mode: InsertMode.insertOrIgnore,
     );
   }
 
@@ -77,9 +93,29 @@ class LocalDatabase extends _$LocalDatabase {
             ..orderBy([(m) => OrderingTerm.asc(m.createdAt)]))
           .get();
 
-  Future<void> updateStatus(String id, String status) =>
-      (update(localMessages)..where((m) => m.id.equals(id))).write(
+  Future<LocalMessage?> messageById(String id) =>
+      (select(localMessages)..where((m) => m.id.equals(id))).getSingleOrNull();
+
+  /// Advances status monotonically; a late/duplicate event can never downgrade
+  /// a message (for example DELIVERED back to SENT_SERVER).
+  Future<bool> updateStatus(String id, String status) async {
+    final next = _statusIndex[status];
+    if (next == null) throw ArgumentError('Unknown status: $status');
+    return transaction(() async {
+      final existing = await messageById(id);
+      if (existing == null) return false;
+      final current = _statusIndex[existing.status] ?? -1;
+      if (next <= current) return false;
+      await (update(localMessages)..where((m) => m.id.equals(id))).write(
         LocalMessagesCompanion(status: Value(status)),
+      );
+      return true;
+    });
+  }
+
+  Future<void> setTransport(String id, String transportType) =>
+      (update(localMessages)..where((m) => m.id.equals(id))).write(
+        LocalMessagesCompanion(transportType: Value(transportType)),
       );
 
   Future<void> storeRelay({
@@ -112,10 +148,11 @@ class LocalDatabase extends _$LocalDatabase {
                   ..orderBy([(p) => OrderingTerm.asc(p.storedAt)])
                   ..limit(1))
                 .getSingleOrNull();
-        if (oldest != null)
+        if (oldest != null) {
           await (delete(
             relayPackets,
           )..where((p) => p.packetId.equals(oldest.packetId))).go();
+        }
       }
       await into(relayPackets).insert(
         RelayPacketsCompanion.insert(
@@ -142,6 +179,9 @@ class LocalDatabase extends _$LocalDatabase {
               remainingHops: relayPackets.remainingHops - const Constant(1),
             ),
           );
+
+  Future<void> deleteRelay(String packetId) =>
+      (delete(relayPackets)..where((p) => p.packetId.equals(packetId))).go();
 
   Future<List<RelayPacket>> activeRelays() async {
     await (delete(relayPackets)..where(

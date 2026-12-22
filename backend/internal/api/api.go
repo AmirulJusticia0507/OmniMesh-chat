@@ -23,17 +23,28 @@ import (
 const maxBody = 1 << 20
 
 type API struct {
-	db       *store.Store
-	secret   []byte
-	upgrader websocket.Upgrader
-	peers    sync.Map
-	verifier verification.Provider
+	db             *store.Store
+	secret         []byte
+	upgrader       websocket.Upgrader
+	peers          sync.Map
+	verifier       verification.Provider
+	allowedOrigins map[string]bool
 }
 
 func New(db *store.Store, secret []byte) *API {
-	return &API{db: db, secret: secret, upgrader: websocket.Upgrader{Subprotocols: []string{"omnimchat.v1"}, CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "" }}}
+	a := &API{db: db, secret: secret, allowedOrigins: map[string]bool{}, upgrader: websocket.Upgrader{Subprotocols: []string{"omnimchat.v1"}}}
+	a.upgrader.CheckOrigin = a.originAllowed
+	return a
 }
 func (a *API) SetVerificationProvider(provider verification.Provider) { a.verifier = provider }
+func (a *API) SetAllowedOrigins(origins []string) {
+	for _, origin := range origins {
+		origin = strings.TrimSpace(origin)
+		if origin != "" {
+			a.allowedOrigins[origin] = true
+		}
+	}
+}
 func (a *API) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
@@ -45,7 +56,32 @@ func (a *API) Handler() http.Handler {
 	m.Handle("/api/v1/messages/sync-batch", a.auth(http.HandlerFunc(a.syncBatch)))
 	m.Handle("/api/v1/messages/pending", a.auth(http.HandlerFunc(a.pending)))
 	m.Handle("/api/v1/messages/", a.auth(http.HandlerFunc(a.status)))
-	return securityHeaders(a.rateLimit(m))
+	return a.cors(securityHeaders(a.rateLimit(m)))
+}
+
+func (a *API) originAllowed(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	return origin == "" || a.allowedOrigins[origin]
+}
+func (a *API) cors(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && !a.allowedOrigins[origin] {
+			fail(w, 403, "origin_not_allowed", "browser origin is not configured")
+			return
+		}
+		if origin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (a *API) rateLimit(next http.Handler) http.Handler {

@@ -1,14 +1,20 @@
 package api
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/amiruljusticia0507/omnimchat/backend/internal/store"
 )
 
+const testSecret = "0123456789abcdef0123456789abcdef"
+
 func TestHealthz(t *testing.T) {
-	a := New(nil, []byte("0123456789abcdef0123456789abcdef"))
+	a := New(nil, []byte(testSecret))
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
 	a.Handler().ServeHTTP(rec, req)
@@ -21,7 +27,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestInvalidTokenRejected(t *testing.T) {
-	a := New(nil, []byte("0123456789abcdef0123456789abcdef"))
+	a := New(nil, []byte(testSecret))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/messages/pending", nil)
 	req.Header.Set("Authorization", "Bearer not-a-token")
 	rec := httptest.NewRecorder()
@@ -30,8 +36,9 @@ func TestInvalidTokenRejected(t *testing.T) {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
+
 func TestAuthRequiredForPending(t *testing.T) {
-	a := New(nil, []byte("0123456789abcdef0123456789abcdef"))
+	a := New(nil, []byte(testSecret))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/messages/pending", nil)
 	rec := httptest.NewRecorder()
 	a.Handler().ServeHTTP(rec, req)
@@ -41,11 +48,87 @@ func TestAuthRequiredForPending(t *testing.T) {
 }
 
 func TestDeleteRequiresAuth(t *testing.T) {
-	a := New(nil, []byte("0123456789abcdef0123456789abcdef"))
+	a := New(nil, []byte(testSecret))
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/users/me", nil)
 	rec := httptest.NewRecorder()
 	a.Handler().ServeHTTP(rec, req)
 	if rec.Code != 401 {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTokenRoundTripAndRejectsTampering(t *testing.T) {
+	a := New(nil, []byte(testSecret))
+	valid := a.token("user-1", time.Now().Add(time.Hour))
+	subject, err := a.verify(valid)
+	if err != nil || subject != "user-1" {
+		t.Fatalf("verify valid token: subject=%q err=%v", subject, err)
+	}
+	if _, err := a.verify(valid + "x"); err == nil {
+		t.Fatal("tampered token was accepted")
+	}
+	expired := a.token("user-1", time.Now().Add(-time.Second))
+	if _, err := a.verify(expired); err == nil {
+		t.Fatal("expired token was accepted")
+	}
+	other := New(nil, []byte("another-secret-that-is-long-enough!!"))
+	if _, err := other.verify(valid); err == nil {
+		t.Fatal("token signed with a different secret was accepted")
+	}
+}
+
+func TestValidMessage(t *testing.T) {
+	cipher := base64.RawURLEncoding.EncodeToString([]byte("ciphertext"))
+	valid := store.Message{
+		ID:            "123e4567-e89b-12d3-a456-426614174000",
+		RecipientID:   "123e4567-e89b-12d3-a456-426614174001",
+		Ciphertext:    cipher,
+		CryptoVersion: 1,
+		CreatedAt:     time.Now(),
+	}
+	if !validMessage(valid) {
+		t.Fatal("valid message rejected")
+	}
+	for name, mutate := range map[string]func(*store.Message){
+		"bad id":          func(m *store.Message) { m.ID = "not-a-uuid" },
+		"bad recipient":   func(m *store.Message) { m.RecipientID = "x" },
+		"empty cipher":    func(m *store.Message) { m.Ciphertext = "" },
+		"bad base64":      func(m *store.Message) { m.Ciphertext = "!!!" },
+		"zero version":    func(m *store.Message) { m.CryptoVersion = 0 },
+		"zero created at": func(m *store.Message) { m.CreatedAt = time.Time{} },
+		"expired": func(m *store.Message) {
+			past := time.Now().Add(-time.Minute)
+			m.ExpiresAt = &past
+		},
+		"oversized": func(m *store.Message) { m.Ciphertext = strings.Repeat("A", 350001) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := valid
+			mutate(&m)
+			if validMessage(m) {
+				t.Fatal("invalid message accepted")
+			}
+		})
+	}
+}
+
+func TestCORSOriginPolicy(t *testing.T) {
+	a := New(nil, []byte(testSecret))
+	a.SetAllowedOrigins([]string{"https://chat.example.test", " https://second.example.test "})
+
+	disallowed := httptest.NewRequest(http.MethodOptions, "/api/v1/messages/pending", nil)
+	disallowed.Header.Set("Origin", "https://evil.example.test")
+	rec := httptest.NewRecorder()
+	a.Handler().ServeHTTP(rec, disallowed)
+	if rec.Code != 403 {
+		t.Fatalf("disallowed origin status=%d", rec.Code)
+	}
+
+	allowed := httptest.NewRequest(http.MethodOptions, "/api/v1/messages/pending", nil)
+	allowed.Header.Set("Origin", "https://chat.example.test")
+	rec = httptest.NewRecorder()
+	a.Handler().ServeHTTP(rec, allowed)
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "https://chat.example.test" {
+		t.Fatalf("allowed preflight status=%d headers=%v", rec.Code, rec.Header())
 	}
 }

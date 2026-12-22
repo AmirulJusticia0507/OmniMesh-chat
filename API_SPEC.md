@@ -95,3 +95,5 @@ Status yang dapat dikirim penerima: `DELIVERED` atau `READ`. Server memeriksa ba
 ## Error dan batas operasional
 
 Gunakan status HTTP standar dan objek `{ "error": { "code": "...", "message": "..." } }`. Terapkan autentikasi, otorisasi penerima, rate limit, validasi ukuran/format, timeout, dan kebijakan retensi. Isi ciphertext tidak boleh dimasukkan ke log aplikasi.
+
+Browser HTTP/WS hanya diizinkan untuk origin eksplisit dalam `ALLOWED_ORIGINS`. Origin kosong diterima untuk klien native; wildcard origin tidak dipakai.

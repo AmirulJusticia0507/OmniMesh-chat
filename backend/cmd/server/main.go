@@ -42,6 +42,7 @@ func main() {
 	}
 
 	svc := api.New(store.New(db), []byte(secret))
+	svc.SetAllowedOrigins(strings.Split(os.Getenv("ALLOWED_ORIGINS"), ","))
 	if sid, token, service := os.Getenv("TWILIO_ACCOUNT_SID"), os.Getenv("TWILIO_AUTH_TOKEN"), os.Getenv("TWILIO_VERIFY_SERVICE_SID"); sid != "" && token != "" && service != "" {
 		svc.SetVerificationProvider(verification.NewTwilio(sid, token, service))
 	}

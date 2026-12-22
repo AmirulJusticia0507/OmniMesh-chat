@@ -65,6 +65,7 @@ class NearbyMesh {
   Stream<List<Peer>> get peers => service.discoveredPeersStream;
   StreamSubscription? _payloadSub;
   StreamSubscription? _peersSub;
+  StreamSubscription? _stateSub;
 
   Future<void> start() async {
     await service.startAdvertising(
@@ -89,8 +90,9 @@ class NearbyMesh {
       } catch (_) {
         return;
       }
-      if (envelope == null || envelope.expiresAt.isBefore(DateTime.now()))
+      if (envelope == null || envelope.expiresAt.isBefore(DateTime.now())) {
         return;
+      }
       if (envelope.targetId == accountId) {
         _envelopes.add(envelope);
         return;
@@ -110,6 +112,11 @@ class NearbyMesh {
     _peersSub ??= service.discoveredPeersStream.listen(
       (_) => forwardAvailable(),
     );
+    _stateSub ??= service.peerStateStream.listen((update) {
+      if (update.state == PeerConnectionState.connected) {
+        unawaited(forwardAvailable());
+      }
+    });
   }
 
   Future<bool> acceptAfterPinCheck(
@@ -118,12 +125,17 @@ class NearbyMesh {
   ) async {
     if (userEnteredPin.trim() != request.authenticationPin) return false;
     await service.acceptConnection(request.peer.id);
+    unawaited(forwardAvailable());
     return true;
   }
 
   Future<void> send(String peerId, MeshEnvelope envelope) async {
-    if (envelope.expiresAt.isBefore(DateTime.now()))
+    if (envelope.expiresAt.isBefore(DateTime.now())) {
       throw StateError('Envelope expired');
+    }
+    if (envelope.remainingHops <= 0) {
+      throw StateError('Relay hop limit reached');
+    }
     await database.storeRelay(
       packetId: envelope.packetId,
       targetId: envelope.targetId,
@@ -131,8 +143,6 @@ class NearbyMesh {
       remainingHops: envelope.remainingHops,
       expiresAt: envelope.expiresAt,
     );
-    if (envelope.remainingHops <= 0)
-      throw StateError('Relay hop limit reached');
     final next = MeshEnvelope(
       packetId: envelope.packetId,
       targetId: envelope.targetId,
@@ -144,7 +154,9 @@ class NearbyMesh {
       peerId,
       Uint8List.fromList(utf8.encode(jsonEncode(next.toJson()))),
     );
-    await database.decrementRelay(envelope.packetId);
+    await database.deleteRelay(envelope.packetId);
+    await database.updateStatus(envelope.packetId, 'RELAYED_MESH');
+    await database.setTransport(envelope.packetId, 'nearby');
   }
 
   Future<void> forwardAvailable() =>
@@ -155,8 +167,9 @@ class NearbyMesh {
       final envelope = MeshEnvelope.parse(jsonDecode(packet.encryptedPayload));
       if (envelope == null ||
           envelope.expiresAt.isBefore(DateTime.now()) ||
-          envelope.remainingHops <= 0)
+          envelope.remainingHops <= 0) {
         continue;
+      }
       final targetPeer = service.discoveredPeers
           .where((peer) => peer.metadata['account_id'] == envelope.targetId)
           .firstOrNull;
@@ -173,14 +186,20 @@ class NearbyMesh {
             targetPeer.id,
             Uint8List.fromList(utf8.encode(jsonEncode(next.toJson()))),
           );
-          await database.decrementRelay(packet.packetId);
+          if (next.remainingHops <= 0) {
+            await database.deleteRelay(packet.packetId);
+          } else {
+            await database.decrementRelay(packet.packetId);
+          }
         } catch (_) {
           /* Keep packet for a later connection attempt. */
         }
         continue;
       }
       // Broadcast the opaque envelope only to already authenticated sessions.
-      if (service.connectedPeers.isEmpty) continue;
+      if (service.connectedPeers.isEmpty) {
+        continue;
+      }
       final hop = MeshEnvelope(
         packetId: envelope.packetId,
         targetId: envelope.targetId,
@@ -192,7 +211,11 @@ class NearbyMesh {
         await service.sendBytesToAll(
           Uint8List.fromList(utf8.encode(jsonEncode(hop.toJson()))),
         );
-        await database.decrementRelay(packet.packetId);
+        if (hop.remainingHops <= 0) {
+          await database.deleteRelay(packet.packetId);
+        } else {
+          await database.decrementRelay(packet.packetId);
+        }
       } catch (_) {
         /* A later discovery/session event retries the stored packet. */
       }
@@ -202,6 +225,7 @@ class NearbyMesh {
   Future<void> dispose() async {
     await _payloadSub?.cancel();
     await _peersSub?.cancel();
+    await _stateSub?.cancel();
     await service.dispose();
     await _envelopes.close();
   }

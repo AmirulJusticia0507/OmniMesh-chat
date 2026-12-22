@@ -33,3 +33,4 @@ Keputusan ini mengarahkan prototipe dan bukan pengganti review keamanan independ
 
 - Produksi membutuhkan TLS, secret manager, database backup yang diuji, monitoring tanpa payload, rate limit bersama lintas instance, migrasi terkelola, dan review privasi/keamanan.
 - JWT saat ini adalah HS256 access token 24 jam; secret minimal 32 byte. Rotasi secret dan refresh/revocation belum tersedia.
+- Browser origin harus didaftarkan eksplisit lewat `ALLOWED_ORIGINS`; Origin kosong hanya diterima untuk client native/non-browser.
