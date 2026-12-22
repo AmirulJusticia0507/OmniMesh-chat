@@ -11,10 +11,12 @@ Urutan ini menempatkan keputusan keamanan dan kontrak data sebelum fitur transpo
 
 ## Fase 1: Backend dasar
 
-- [ ] Setup service Go, PostgreSQL, migrasi, konfigurasi, logging aman, dan health check.
+- [x] Setup service Go, PostgreSQL, migrasi dasar, konfigurasi, dan health check.
 - [ ] Implementasi akun dengan ID acak dan alur verifikasi nomor.
 - [ ] Implementasi autentikasi dan WebSocket dengan validasi, rate limit, dan batas ukuran.
-- [ ] Implementasi insert idempoten, pending cursor, dan ACK delivery/read.
+- [x] Implementasi awal insert idempoten, pending cursor, dan ACK delivery/read.
+
+Catatan progres: autentikasi bearer HS256, WebSocket, validasi envelope, batas request, dan pembatasan registrasi lokal sudah tersedia. OTP provider, rate limit terdistribusi, pengujian integrasi database, dan hardening deployment masih diperlukan sebelum fase ini dianggap selesai.
 
 ## Fase 2: Flutter offline-first
 

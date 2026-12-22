@@ -34,6 +34,10 @@ OmniMesh Chat adalah rancangan messenger Flutter dan Go yang mendukung komunikas
 - [Rencana kerja](TODO.md)
 - [Aturan kerja agent](AGENTS.md)
 
+## Backend awal
+
+Implementasi fondasi Go ada di `backend/`. Jalankan PostgreSQL lokal dengan `docker compose -f backend/docker-compose.yml up -d`, lalu dari `backend/` set `DATABASE_URL` dan `JWT_SECRET` (minimal 32 karakter) dan jalankan `go run ./cmd/server`. Service menyediakan `/healthz`, registrasi awal, WebSocket, sync batch, pending cursor, dan ACK status. Verifikasi OTP belum aktif sampai provider dikonfigurasi; nomor telepon belum dianggap verified.
+
 ## Catatan platform
 
 Jangkauan dan kemampuan koneksi lokal bervariasi menurut perangkat, OS, izin, dan kondisi lingkungan. Klaim jangkauan atau dukungan lintas platform harus didasarkan pada pengujian perangkat nyata. iOS dan Android memiliki batasan berbeda untuk operasi background dan koneksi peer.
