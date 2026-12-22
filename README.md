@@ -56,6 +56,19 @@ vercel deploy build/web --prod --yes --project omnimesh-chat --scope amirulputra
 
 Tambahkan juga `https://omnimesh-chat.vercel.app` ke `ALLOWED_ORIGINS` backend.
 
+## Web PWA (Next.js)
+
+Client web PWA lengkap ada di `web/` (Next.js App Router + TypeScript + IndexedDB). Fitur: onboarding/registrasi prototipe, kontak, chat real-time via WebSocket, antrean offline + sinkronisasi, ACK status/baca, verifikasi nomor, pengaturan, hapus akun, serta manifest + service worker untuk install/offline shell. **Prototipe ini belum E2EE** — isi pesan dikirim sebagai payload base64url yang bisa dibaca server, dan belum ada alur login ulang.
+
+```powershell
+cd web
+Copy-Item .env.example .env.local   # NEXT_PUBLIC_API_URL, default http://localhost:18080
+npm install
+npm run dev                          # http://localhost:3000
+```
+
+Tambahkan `http://localhost:3000` (atau origin deploy) ke `ALLOWED_ORIGINS` backend. Detail, catatan keamanan, dan langkah deploy Vercel ada di [`web/README.md`](web/README.md).
+
 ## Catatan platform
 
 Jangkauan dan kemampuan koneksi lokal bervariasi menurut perangkat, OS, izin, dan kondisi lingkungan. Klaim jangkauan atau dukungan lintas platform harus didasarkan pada pengujian perangkat nyata. iOS dan Android memiliki batasan berbeda untuk operasi background dan koneksi peer.
