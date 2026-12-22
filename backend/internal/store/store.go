@@ -15,7 +15,7 @@ func New(db *sql.DB) *Store { return &Store{db: db} }
 
 func Migrate(ctx context.Context, db *sql.DB) error {
 	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS users (
- id UUID PRIMARY KEY, display_name VARCHAR(100) NOT NULL, phone_number_e164 VARCHAR(20) UNIQUE,
+ id UUID PRIMARY KEY, display_name VARCHAR(100) NOT NULL, phone_number_e164 VARCHAR(20) UNIQUE, pending_phone_e164 VARCHAR(20),
  phone_verified_at TIMESTAMPTZ, public_key_bundle JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE IF NOT EXISTS messages (
  id UUID PRIMARY KEY, sender_id UUID NOT NULL REFERENCES users(id), recipient_id UUID NOT NULL REFERENCES users(id),
@@ -23,7 +23,25 @@ CREATE TABLE IF NOT EXISTS messages (
  created_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ, server_received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
  delivered_at TIMESTAMPTZ, read_at TIMESTAMPTZ,
  CONSTRAINT messages_status_check CHECK (status IN ('SENT_SERVER','DELIVERED','READ')));
-CREATE INDEX IF NOT EXISTS idx_messages_pending ON messages(recipient_id, server_received_at, id) WHERE status='SENT_SERVER';`)
+CREATE INDEX IF NOT EXISTS idx_messages_pending ON messages(recipient_id, server_received_at, id) WHERE status='SENT_SERVER';
+CREATE TABLE IF NOT EXISTS rate_limits (rate_key VARCHAR(256) PRIMARY KEY, window_start TIMESTAMPTZ NOT NULL, request_count INTEGER NOT NULL);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_phone_e164 VARCHAR(20);
+UPDATE users SET pending_phone_e164=phone_number_e164,phone_number_e164=NULL WHERE phone_verified_at IS NULL AND phone_number_e164 IS NOT NULL;`)
+	return err
+}
+
+func (s *Store) AllowRequest(ctx context.Context, key string, limit, windowSeconds int) (bool, error) {
+	var allowed bool
+	err := s.db.QueryRowContext(ctx, `INSERT INTO rate_limits(rate_key,window_start,request_count) VALUES($1,NOW(),1)
+ON CONFLICT(rate_key) DO UPDATE SET
+ window_start=CASE WHEN rate_limits.window_start<=NOW()-($3 * INTERVAL '1 second') THEN NOW() ELSE rate_limits.window_start END,
+ request_count=CASE WHEN rate_limits.window_start<=NOW()-($3 * INTERVAL '1 second') THEN 1 ELSE rate_limits.request_count+1 END
+RETURNING request_count<=$2`, key, limit, windowSeconds).Scan(&allowed)
+	return allowed, err
+}
+
+func (s *Store) PurgeExpired(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE (expires_at IS NOT NULL AND expires_at<=NOW()) OR (expires_at IS NULL AND server_received_at<NOW()-INTERVAL '30 days'); DELETE FROM rate_limits WHERE window_start<NOW()-INTERVAL '1 day'`)
 	return err
 }
 
@@ -38,13 +56,43 @@ type User struct {
 
 func (s *Store) CreateUser(ctx context.Context, display, phone string, key json.RawMessage) (User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `INSERT INTO users(id,display_name,phone_number_e164,public_key_bundle) VALUES(gen_random_uuid(),$1,NULLIF($2,''),$3) RETURNING id::text,display_name,COALESCE(phone_number_e164,''),phone_verified_at IS NOT NULL,public_key_bundle,created_at`, display, phone, key).Scan(&u.ID, &u.DisplayName, &u.Phone, &u.Verified, &u.PublicKey, &u.CreatedAt)
+	err := s.db.QueryRowContext(ctx, `INSERT INTO users(id,display_name,pending_phone_e164,public_key_bundle) VALUES(gen_random_uuid(),$1,NULLIF($2,''),$3) RETURNING id::text,display_name,COALESCE(phone_number_e164,''),phone_verified_at IS NOT NULL,public_key_bundle,created_at`, display, phone, key).Scan(&u.ID, &u.DisplayName, &u.Phone, &u.Verified, &u.PublicKey, &u.CreatedAt)
 	return u, err
 }
 func (s *Store) UserExists(ctx context.Context, id string) (bool, error) {
 	var ok bool
 	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)", id).Scan(&ok)
 	return ok, err
+}
+
+func (s *Store) VerifyPhone(ctx context.Context, userID, phone string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE users SET phone_number_e164=pending_phone_e164,pending_phone_e164=NULL,phone_verified_at=NOW() WHERE id=$1 AND pending_phone_e164=$2`, userID, phone)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (s *Store) DeleteUser(ctx context.Context, userID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `DELETE FROM messages WHERE sender_id=$1 OR recipient_id=$1`, userID); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM users WHERE id=$1`, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 type Message struct {

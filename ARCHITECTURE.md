@@ -13,6 +13,13 @@ Dokumen ini adalah rancangan. Dukungan mesh multi-hop dan protokol E2EE belum te
 3. **Backend Go** mengautentikasi sesi, menyimpan ciphertext dan metadata minimum, menerima sinkronisasi idempoten, serta mengirim pesan tertunda.
 4. **PostgreSQL** menjadi penyimpanan persisten. Redis bersifat opsional untuk fan-out antar-instance, bukan sumber kebenaran pesan.
 
+## Keputusan protokol dan data
+
+- E2EE menggunakan Signal Protocol melalui `libsignal`; identity key, pre-key, sesi Double Ratchet, dan state harus disimpan durable oleh klien. Implementasi klien saat ini baru membuat identity key; session/pre-key store belum ada.
+- WebSocket autentikasi memakai subprotocol khusus untuk mendukung browser tanpa token pada URL.
+- PostgreSQL menyimpan `pending_phone_e164` terpisah dari nomor terverifikasi agar registrasi nomor yang belum diverifikasi tidak dapat memblokir pemiliknya.
+- Pesan kedaluwarsa menurut `expires_at` atau 30 hari setelah diterima server. Relay lokal dibatasi 5 hop, 48 jam maksimum, payload 256 KiB, dan 500 paket per perangkat.
+
 ## Alur online
 
 1. Klien mengautentikasi melalui HTTPS dan memperoleh token akses berumur pendek.
@@ -50,3 +57,5 @@ Kegagalan transport disimpan sebagai kondisi/error terpisah agar retry tidak men
 ## Batasan platform
 
 Transport lokal harus disediakan melalui interface platform-specific. Jangan mengasumsikan BLE menyediakan bandwidth atau jangkauan tertentu, atau bahwa Wi-Fi Direct/nearby API memiliki perilaku sama di iOS dan Android. Validasi izin, background mode, konsumsi baterai, dan interoperabilitas melalui matriks perangkat sebelum menetapkan klaim dukungan.
+
+Adaptor Flutter memakai package `nearby` dengan PIN pembanding pengguna. Implementasi ini foreground-only; proses discovery/background dan multi-hop antar perangkat belum divalidasi pada perangkat nyata. Broadcast paket BLE tanpa koneksi terautentikasi tidak boleh digunakan untuk relay ciphertext.

@@ -4,40 +4,44 @@ Urutan ini menempatkan keputusan keamanan dan kontrak data sebelum fitur transpo
 
 ## Fase 0: Keputusan dan review desain
 
-- [ ] Pilih protokol E2EE mapan dan minta review keamanan sebelum implementasi produksi.
-- [ ] Tetapkan alur verifikasi nomor, privasi discovery kontak, model metadata, retensi, dan penghapusan akun.
-- [ ] Validasi pilihan transport lokal serta batas platform Android/iOS melalui prototipe.
-- [ ] Bekukan kontrak API dan skema migrasi awal.
+- [x] Pilih protokol E2EE mapan dan minta review keamanan sebelum implementasi produksi. **Dipilih:** Signal Protocol (`libsignal`, PQXDH/Double Ratchet). Klaim produksi tetap diblokir sampai pre-key bundle, penyimpanan ratchet persisten/atomik, manajemen sesi, dan review keamanan independen selesai.
+- [x] Tetapkan alur verifikasi nomor, privasi discovery kontak, model metadata, retensi, dan penghapusan akun. Didokumentasikan di `SECURITY_DECISIONS.md` dan `API_SPEC.md` (OTP Twilio Verify opsional, UUID acak, discovery lokal tanpa nomor/fingerprint penuh, retensi 30 hari/default expiry, penghapusan akun+pesan via `DELETE /api/v1/users/me`).
+- [x] Validasi pilihan transport lokal serta batas platform Android/iOS melalui prototipe. **Keputusan awal:** adaptor `nearby` foreground dengan PIN/SAS; BLE connectionless tidak dipakai untuk ciphertext. Validasi perangkat nyata/background/baterai/interoperabilitas masih wajib sebelum klaim dukungan produksi.
+- [x] Bekukan kontrak API dan skema migrasi awal. `API_SPEC.md` + migrasi PostgreSQL awal (`users`, `messages`, `rate_limits`) dan skema Drift lokal (`local_messages`, `relay_packets`) tersedia.
 
 ## Fase 1: Backend dasar
 
 - [x] Setup service Go, PostgreSQL, migrasi dasar, konfigurasi, dan health check.
-- [ ] Implementasi akun dengan ID acak dan alur verifikasi nomor.
-- [ ] Implementasi autentikasi dan WebSocket dengan validasi, rate limit, dan batas ukuran.
+- [x] Implementasi akun dengan ID acak dan alur verifikasi nomor. (OTP nyata aktif saat variabel Twilio Verify disetel; tanpa konfigurasi endpoint mengembalikan 503.)
+- [x] Implementasi autentikasi dan WebSocket dengan validasi, rate limit, dan batas ukuran. (Bearer HS256, subprotocol WS auth, batas body/frame, rate limit DB per IP+path untuk POST, validasi envelope.)
 - [x] Implementasi awal insert idempoten, pending cursor, dan ACK delivery/read.
 
-Catatan progres: autentikasi bearer HS256, WebSocket, validasi envelope, batas request, dan pembatasan registrasi lokal sudah tersedia. OTP provider, rate limit terdistribusi, pengujian integrasi database, dan hardening deployment masih diperlukan sebelum fase ini dianggap selesai.
+Catatan progres: backend dasar dapat dikompilasi (`go test ./...` lulus). Masih diperlukan untuk produksi: provider OTP terkonfigurasi di lingkungan nyata, rate limit terdistribusi lintas instance, pengujian integrasi database, observability tanpa payload, dan hardening deployment/TLS/secret manager.
 
 ## Fase 2: Flutter offline-first
 
-- [ ] Setup aplikasi, Drift, migrasi lokal, dan layar onboarding.
-- [ ] Implementasi antrean keluar dan status pesan sesuai arsitektur.
-- [ ] Integrasikan penyimpanan kunci terlindungi platform setelah protokol E2EE dipilih.
+- [x] Setup aplikasi, Drift, migrasi lokal, dan layar onboarding.
+- [x] Implementasi antrean keluar dan status pesan sesuai arsitektur. (Outbox lokal, status QUEUED_LOCAL/RELAYED_MESH/SENT_SERVER/DELIVERED/READ, sync batch + pending fetch + ACK delivery.)
+- [x] Integrasikan penyimpanan kunci terlindungi platform setelah protokol E2EE dipilih. (Identitas Signal disimpan via `flutter_secure_storage`; sesi ratchet/pre-key publikasi persisten masih pending.)
 
 ## Fase 3: Transport online
 
-- [ ] Hubungkan klien ke WebSocket, reconnect dengan backoff, dan retry aman.
-- [ ] Implementasi sinkronisasi batch serta pagination pesan pending.
-- [ ] Pastikan idempotensi dan konflik pesan ditangani konsisten di klien/server.
+- [x] Hubungkan klien ke WebSocket, reconnect dengan backoff, dan retry aman.
+- [x] Implementasi sinkronisasi batch serta pagination pesan pending.
+- [x] Pastikan idempotensi dan konflik pesan ditangani konsisten di klien/server. (Server: insert idempoten + konflik ID-konten berbeda; klien: deduplikasi oleh primary key lokal dan retry aman.)
 
 ## Fase 4: Peer transport
 
-- [ ] Buat adaptor untuk platform yang dipilih dan dokumentasikan dukungan OS/perangkat.
+- [x] Buat adaptor untuk platform yang dipilih dan dokumentasikan dukungan OS/perangkat. (Adaptor `nearby` foreground; dokumentasi batasan di README/SECURITY_DECISIONS.)
 - [ ] Validasi izin, background behavior, konsumsi baterai, dan transfer pesan langsung.
 - [ ] Ukur performa pada perangkat nyata; hindari klaim jangkauan sebelum hasil tersedia.
 
+Catatan: adaptor peer ada sebagai prototipe foreground dengan SAS PIN. Item validasi perangkat nyata belum dapat diselesaikan di lingkungan ini.
+
 ## Fase 5: Relay dan hardening
 
-- [ ] Implementasi TTL waktu, hop limit, deduplikasi, kuota, dan pembersihan queue relay.
+- [x] Implementasi TTL waktu, hop limit, deduplikasi, kuota, dan pembersihan queue relay. (Lokal: batas payload/hop/expiry, deduplikasi packet_id, kuota 500, cleanup expired/hop habis. Server: purge pesan expired/retensi dan cleanup rate-limit window.)
 - [ ] Uji alur multi-peer dan sinkronisasi ulang setelah koneksi pulih.
 - [ ] Lakukan review keamanan, privasi, observability, dan pemulihan data sebelum rilis.
+
+Catatan: hardening awal ada di kode/dokumen, tetapi uji multi-peer nyata dan review keamanan independen masih wajib sebelum rilis.

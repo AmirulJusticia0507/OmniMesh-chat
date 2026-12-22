@@ -63,6 +63,7 @@ CREATE TABLE users (
     id UUID PRIMARY KEY,
     display_name VARCHAR(100) NOT NULL,
     phone_number_e164 VARCHAR(20) UNIQUE,
+    pending_phone_e164 VARCHAR(20),
     phone_verified_at TIMESTAMPTZ,
     public_key_bundle JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -86,6 +87,12 @@ CREATE TABLE messages (
 CREATE INDEX idx_messages_pending
     ON messages(recipient_id, server_received_at, id)
     WHERE status = 'SENT_SERVER';
+
+CREATE TABLE rate_limits (
+    rate_key VARCHAR(256) PRIMARY KEY,
+    window_start TIMESTAMPTZ NOT NULL,
+    request_count INTEGER NOT NULL
+);
 ```
 
-Primary key `messages.id` memberi idempotensi. Pada konflik, server harus memastikan pengirim, penerima, dan digest envelope cocok; jangan mengubah pesan lama secara diam-diam. Kebijakan retensi/penghapusan pesan perlu ditetapkan sebelum peluncuran. Nomor telepon adalah data sensitif dan membutuhkan kontrol akses serta kebijakan retensi tersendiri.
+Primary key `messages.id` memberi idempotensi. Pada konflik, server memastikan pengirim, penerima, versi, dan ciphertext cocok; pesan lama tidak ditimpa. Job server menghapus pesan setelah `expires_at` atau setelah 30 hari. Nomor telepon terverifikasi dan nomor pending disimpan di kolom terpisah; hanya nomor terverifikasi yang memiliki unique constraint.

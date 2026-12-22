@@ -14,6 +14,7 @@ import (
 
 	"github.com/amiruljusticia0507/omnimchat/backend/internal/api"
 	"github.com/amiruljusticia0507/omnimchat/backend/internal/store"
+	"github.com/amiruljusticia0507/omnimchat/backend/internal/verification"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -41,11 +42,25 @@ func main() {
 	}
 
 	svc := api.New(store.New(db), []byte(secret))
+	if sid, token, service := os.Getenv("TWILIO_ACCOUNT_SID"), os.Getenv("TWILIO_AUTH_TOKEN"), os.Getenv("TWILIO_VERIFY_SERVICE_SID"); sid != "" && token != "" && service != "" {
+		svc.SetVerificationProvider(verification.NewTwilio(sid, token, service))
+	}
 	server := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: svc.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		log.Printf("listening on %s", server.Addr)
 		if e := server.ListenAndServe(); e != nil && !errors.Is(e, http.ErrServerClosed) {
 			log.Fatal(e)
+		}
+	}()
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			if err := store.New(db).PurgeExpired(ctx); err != nil {
+				log.Printf("message retention cleanup failed: %v", err)
+			}
+			cancel()
 		}
 	}()
 

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/amiruljusticia0507/omnimchat/backend/internal/store"
+	"github.com/amiruljusticia0507/omnimchat/backend/internal/verification"
 	"github.com/gorilla/websocket"
 )
 
@@ -26,29 +27,25 @@ type API struct {
 	secret   []byte
 	upgrader websocket.Upgrader
 	peers    sync.Map
-	limits   sync.Map
+	verifier verification.Provider
 }
 
 func New(db *store.Store, secret []byte) *API {
-	return &API{db: db, secret: secret, upgrader: websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "" }}}
+	return &API{db: db, secret: secret, upgrader: websocket.Upgrader{Subprotocols: []string{"omnimchat.v1"}, CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "" }}}
 }
+func (a *API) SetVerificationProvider(provider verification.Provider) { a.verifier = provider }
 func (a *API) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("POST /api/v1/users", a.register)
-	m.HandleFunc("POST /api/v1/phone-verifications", a.verificationUnavailable)
-	m.HandleFunc("POST /api/v1/phone-verifications/{id}/confirm", a.verificationUnavailable)
+	m.Handle("POST /api/v1/phone-verifications", a.auth(http.HandlerFunc(a.startVerification)))
+	m.Handle("POST /api/v1/phone-verifications/{id}/confirm", a.auth(http.HandlerFunc(a.confirmVerification)))
+	m.Handle("DELETE /api/v1/users/me", a.auth(http.HandlerFunc(a.deleteAccount)))
 	m.Handle("/api/v1/ws", a.auth(http.HandlerFunc(a.ws)))
 	m.Handle("/api/v1/messages/sync-batch", a.auth(http.HandlerFunc(a.syncBatch)))
 	m.Handle("/api/v1/messages/pending", a.auth(http.HandlerFunc(a.pending)))
 	m.Handle("/api/v1/messages/", a.auth(http.HandlerFunc(a.status)))
 	return securityHeaders(a.rateLimit(m))
-}
-
-type bucket struct {
-	mu    sync.Mutex
-	start time.Time
-	count int
 }
 
 func (a *API) rateLimit(next http.Handler) http.Handler {
@@ -57,19 +54,25 @@ func (a *API) rateLimit(next http.Handler) http.Handler {
 		if host, _, err := net.SplitHostPort(key); err == nil {
 			key = host
 		}
-		value, _ := a.limits.LoadOrStore(key, &bucket{start: time.Now()})
-		b := value.(*bucket)
-		// Conservative process-local limit; production deployments should use a shared limiter.
-		if r.URL.Path == "/api/v1/users" {
-			b.mu.Lock()
-			if time.Since(b.start) > time.Minute {
-				b.start = time.Now()
-				b.count = 0
+		if r.Method == http.MethodPost {
+			route := r.URL.Path
+			if strings.HasPrefix(route, "/api/v1/messages/") && strings.HasSuffix(route, "/status") {
+				route = "/api/v1/messages/*/status"
 			}
-			b.count++
-			limited := b.count > 20
-			b.mu.Unlock()
-			if limited {
+			if strings.HasPrefix(route, "/api/v1/phone-verifications/") {
+				route = "/api/v1/phone-verifications/*/confirm"
+			}
+			key += ":" + route
+			limit := 60
+			if route == "/api/v1/users" {
+				limit = 20
+			}
+			allowed, err := a.db.AllowRequest(r.Context(), key, limit, 60)
+			if err != nil {
+				fail(w, 503, "rate_limiter_unavailable", "request could not be rate limited")
+				return
+			}
+			if !allowed {
 				fail(w, 429, "rate_limited", "too many requests")
 				return
 			}
@@ -112,8 +115,64 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	token := a.token(u.ID, time.Now().Add(24*time.Hour))
 	write(w, 201, map[string]any{"user": u, "access_token": token, "token_type": "Bearer", "expires_in": 86400})
 }
-func (a *API) verificationUnavailable(w http.ResponseWriter, r *http.Request) {
-	fail(w, 503, "verification_provider_unconfigured", "phone verification is unavailable until an OTP provider is configured")
+func (a *API) startVerification(w http.ResponseWriter, r *http.Request) {
+	if a.verifier == nil {
+		fail(w, 503, "verification_provider_unconfigured", "phone verification is unavailable until an OTP provider is configured")
+		return
+	}
+	var p struct {
+		Phone string `json:"phone_number"`
+	}
+	if !decode(w, r, &p) {
+		return
+	}
+	if len(p.Phone) < 8 || len(p.Phone) > 20 || !strings.HasPrefix(p.Phone, "+") {
+		fail(w, 400, "invalid_phone", "phone number must use E.164 format")
+		return
+	}
+	if err := a.verifier.Start(r.Context(), p.Phone); err != nil {
+		fail(w, 502, "verification_provider_error", "could not start phone verification")
+		return
+	}
+	write(w, 202, map[string]string{"status": "pending"})
+}
+func (a *API) confirmVerification(w http.ResponseWriter, r *http.Request) {
+	if a.verifier == nil {
+		fail(w, 503, "verification_provider_unconfigured", "phone verification is unavailable until an OTP provider is configured")
+		return
+	}
+	var p struct {
+		Phone string `json:"phone_number"`
+		Code  string `json:"code"`
+	}
+	if !decode(w, r, &p) {
+		return
+	}
+	if p.Phone == "" || len(p.Code) < 4 || len(p.Code) > 10 {
+		fail(w, 400, "invalid_request", "phone number and verification code are required")
+		return
+	}
+	approved, err := a.verifier.Confirm(r.Context(), p.Phone, p.Code)
+	if err != nil {
+		fail(w, 502, "verification_provider_error", "could not confirm phone verification")
+		return
+	}
+	if !approved {
+		fail(w, 400, "invalid_code", "verification code was not approved")
+		return
+	}
+	if err = a.db.VerifyPhone(r.Context(), userID(r), p.Phone); err != nil {
+		fail(w, 400, "phone_mismatch", "phone number does not belong to this account")
+		return
+	}
+	write(w, 200, map[string]string{"status": "verified"})
+}
+func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	if err := a.db.DeleteUser(r.Context(), userID(r)); err != nil {
+		fail(w, 500, "server_error", "could not delete account")
+		return
+	}
+	write(w, 200, map[string]string{"status": "deleted"})
 }
 func (a *API) syncBatch(w http.ResponseWriter, r *http.Request) {
 	var p struct {
@@ -319,6 +378,14 @@ func (a *API) deliver(id string, v any) {
 func (a *API) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if h == r.Header.Get("Authorization") && r.URL.Path == "/api/v1/ws" {
+			for _, protocol := range websocket.Subprotocols(r) {
+				if strings.HasPrefix(protocol, "omnimchat.auth.") {
+					h = strings.TrimPrefix(protocol, "omnimchat.auth.")
+					break
+				}
+			}
+		}
 		if h == r.Header.Get("Authorization") {
 			fail(w, 401, "unauthorized", "bearer token required")
 			return
@@ -326,6 +393,10 @@ func (a *API) auth(next http.Handler) http.Handler {
 		id, err := a.verify(h)
 		if err != nil {
 			fail(w, 401, "unauthorized", "token is invalid or expired")
+			return
+		}
+		if ok, err := a.db.UserExists(r.Context(), id); err != nil || !ok {
+			fail(w, 401, "unauthorized", "account no longer exists")
 			return
 		}
 		r = withUser(r, id)
@@ -365,7 +436,28 @@ func (a *API) verify(t string) (string, error) {
 	return claims.Subject, nil
 }
 func validMessage(m store.Message) bool {
-	return m.ID != "" && m.RecipientID != "" && len(m.Ciphertext) > 0 && len(m.Ciphertext) <= 256<<10 && m.CryptoVersion > 0 && !m.CreatedAt.IsZero() && (m.ExpiresAt == nil || m.ExpiresAt.After(time.Now()))
+	if !validUUID(m.ID) || !validUUID(m.RecipientID) || len(m.Ciphertext) == 0 || len(m.Ciphertext) > 350000 || m.CryptoVersion <= 0 || m.CreatedAt.IsZero() || (m.ExpiresAt != nil && !m.ExpiresAt.After(time.Now())) {
+		return false
+	}
+	bytes, err := base64.RawURLEncoding.DecodeString(m.Ciphertext)
+	return err == nil && len(bytes) > 0 && len(bytes) <= 256<<10
+}
+func validUUID(value string) bool {
+	if len(value) != 36 {
+		return false
+	}
+	for i, c := range value {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if c != '-' {
+				return false
+			}
+			continue
+		}
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)

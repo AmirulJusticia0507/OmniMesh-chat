@@ -1,6 +1,6 @@
 # API Specification (Draft)
 
-Base path: `/api/v1`. Semua endpoint menggunakan TLS. JSON memakai UTF-8. Timestamp adalah RFC 3339 UTC. Token autentikasi dikirim lewat `Authorization: Bearer <token>`; jangan taruh token di URL.
+Base path: `/api/v1`. Semua endpoint produksi menggunakan TLS. JSON memakai UTF-8. Timestamp adalah RFC 3339 UTC. HTTP token dikirim lewat `Authorization: Bearer <token>`; jangan taruh token di URL. WebSocket memakai subprotocol `omnimchat.auth.<JWT>` saat handshake dan server memilih subprotocol `omnimchat.v1` supaya browser juga dapat mengautentikasi tanpa query-string token.
 
 ## Identitas
 
@@ -24,10 +24,14 @@ Nomor telepon opsional sampai proses verifikasi dimulai. Respons `201` mengembal
 
 ## Verifikasi nomor
 
-- `POST /phone-verifications` meminta kode verifikasi.
-- `POST /phone-verifications/{verification_id}/confirm` memverifikasi kode.
+- `POST /phone-verifications` (Bearer) dengan `{ "phone_number": "+628123456789" }` meminta kode SMS.
+- `POST /phone-verifications/current/confirm` (Bearer) dengan `{ "phone_number": "+628123456789", "code": "123456" }` memverifikasi kode.
 
-Payload dan integrasi penyedia OTP ditentukan saat implementasi. Kode harus berumur pendek, dibatasi percobaannya, dan tidak dicatat ke log.
+Provider prototipe: Twilio Verify, dikonfigurasi melalui `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, dan `TWILIO_VERIFY_SERVICE_SID`. Tanpa konfigurasi endpoint menjawab 503. Provider membatasi masa berlaku kode; aplikasi juga membatasi permintaan berdasarkan IP. Nomor baru ditandai verified setelah provider menyetujui kode dan cocok dengan nomor pada akun.
+
+## Hapus akun
+
+`DELETE /users/me` (Bearer) menghapus akun serta pesan yang terkait dalam transaksi database. Token setelah penghapusan ditolak.
 
 ## WebSocket
 

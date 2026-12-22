@@ -1,8 +1,8 @@
 # OmniMesh Chat
 
-OmniMesh Chat adalah rancangan messenger Flutter dan Go yang mendukung komunikasi online serta pengiriman pesan offline melalui koneksi lokal antarperangkat. Prinsip utama produk adalah **offline-first**, antrean pesan yang tahan gangguan, dan enkripsi isi pesan di perangkat.
+OmniMesh Chat adalah proyek awal messenger Flutter dan Go untuk komunikasi online serta pengiriman pesan offline melalui koneksi lokal antarperangkat. Prinsip produk adalah **offline-first**, antrean pesan yang tahan gangguan, dan enkripsi isi pesan di perangkat.
 
-> Status: tahap spesifikasi. Belum ada implementasi aplikasi atau backend.
+> Status: backend awal, onboarding Flutter, database antrean lokal, transport online, dan adaptor peer sudah tersedia. Protokol Signal sudah dipilih dan identity key tersimpan di perangkat, tetapi pertukaran pre-key dan persistent ratchet session belum tersedia sehingga percakapan E2EE belum siap dipakai.
 
 ## Fitur yang direncanakan
 
@@ -33,10 +33,11 @@ OmniMesh Chat adalah rancangan messenger Flutter dan Go yang mendukung komunikas
 - [Skema tabel](TABLES.md)
 - [Rencana kerja](TODO.md)
 - [Aturan kerja agent](AGENTS.md)
+- [Keputusan keamanan](SECURITY_DECISIONS.md)
 
 ## Backend awal
 
-Implementasi fondasi Go ada di `backend/`. Jalankan PostgreSQL lokal dengan `docker compose -f backend/docker-compose.yml up -d`, lalu dari `backend/` set `DATABASE_URL` dan `JWT_SECRET` (minimal 32 karakter) dan jalankan `go run ./cmd/server`. Service menyediakan `/healthz`, registrasi awal, WebSocket, sync batch, pending cursor, dan ACK status. Verifikasi OTP belum aktif sampai provider dikonfigurasi; nomor telepon belum dianggap verified.
+Backend awal ada di `backend/`. Jalankan PostgreSQL lokal dengan `docker compose -f backend/docker-compose.yml up -d`, lalu dari `backend/` set `DATABASE_URL` dan `JWT_SECRET` (minimal 32 karakter) dan jalankan `go run ./cmd/server`. SMS OTP membutuhkan `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, dan `TWILIO_VERIFY_SERVICE_SID`. Target Flutter Android/iOS/web ada di `client/`; set URL server dengan `--dart-define=OMNIMESH_API_URL=https://host`. Build web dan analyzer saat ini dapat dijalankan; iOS memerlukan Xcode/macOS.
 
 ## Catatan platform
 
