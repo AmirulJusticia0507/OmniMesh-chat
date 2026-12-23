@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS messages (
  CONSTRAINT messages_status_check CHECK (status IN ('SENT_SERVER','DELIVERED','READ')));
 CREATE INDEX IF NOT EXISTS idx_messages_pending ON messages(recipient_id, server_received_at, id) WHERE status='SENT_SERVER';
 CREATE TABLE IF NOT EXISTS rate_limits (rate_key VARCHAR(256) PRIMARY KEY, window_start TIMESTAMPTZ NOT NULL, request_count INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS one_time_prekeys (
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ key_id BIGINT NOT NULL CHECK (key_id BETWEEN 0 AND 4294967295),
+ public_key BYTEA NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY(user_id,key_id));
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pending_phone_e164 VARCHAR(20);
 UPDATE users SET pending_phone_e164=phone_number_e164,phone_number_e164=NULL WHERE phone_verified_at IS NULL AND phone_number_e164 IS NOT NULL;`)
 	return err
@@ -58,14 +64,108 @@ type User struct {
 }
 
 func (s *Store) CreateUser(ctx context.Context, display, phone string, key json.RawMessage) (User, error) {
+	return s.CreateUserWithPreKeys(ctx, display, phone, key, nil)
+}
+
+func (s *Store) CreateUserWithPreKeys(ctx context.Context, display, phone string, key json.RawMessage, keys []OneTimePreKey) (User, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, err
+	}
+	defer tx.Rollback()
 	var u User
-	err := s.db.QueryRowContext(ctx, `INSERT INTO users(id,display_name,pending_phone_e164,public_key_bundle) VALUES(gen_random_uuid(),$1,NULLIF($2,''),$3) RETURNING id::text,display_name,COALESCE(phone_number_e164,''),phone_verified_at IS NOT NULL,public_key_bundle,created_at`, display, phone, key).Scan(&u.ID, &u.DisplayName, &u.Phone, &u.Verified, &u.PublicKey, &u.CreatedAt)
-	return u, err
+	err = tx.QueryRowContext(ctx, `INSERT INTO users(id,display_name,pending_phone_e164,public_key_bundle) VALUES(gen_random_uuid(),$1,NULLIF($2,''),$3) RETURNING id::text,display_name,COALESCE(phone_number_e164,''),phone_verified_at IS NOT NULL,public_key_bundle,created_at`, display, phone, key).Scan(&u.ID, &u.DisplayName, &u.Phone, &u.Verified, &u.PublicKey, &u.CreatedAt)
+	if err != nil {
+		return User{}, err
+	}
+	for _, prekey := range keys {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO one_time_prekeys(user_id,key_id,public_key) VALUES($1,$2,$3)`, u.ID, prekey.ID, prekey.PublicKey); err != nil {
+			return User{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return User{}, err
+	}
+	return u, nil
 }
 func (s *Store) UserExists(ctx context.Context, id string) (bool, error) {
 	var ok bool
 	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)", id).Scan(&ok)
 	return ok, err
+}
+
+type OneTimePreKey struct {
+	ID        uint32
+	PublicKey []byte
+}
+
+var ErrPreKeyConflict = errors.New("one-time pre-key id was reused with different public key")
+
+// PublishPreKeys replaces the account's public Signal bundle and adds any new
+// one-time keys. Existing unconsumed keys remain available to avoid invalidating
+// a bundle already fetched by a sender.
+func (s *Store) PublishPreKeys(ctx context.Context, userID string, bundle json.RawMessage, keys []OneTimePreKey) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE users SET public_key_bundle=$2 WHERE id=$1`, userID, bundle)
+	if err != nil {
+		return err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if updated != 1 {
+		return sql.ErrNoRows
+	}
+	for _, key := range keys {
+		result, err := tx.ExecContext(ctx, `INSERT INTO one_time_prekeys(user_id,key_id,public_key) VALUES($1,$2,$3) ON CONFLICT(user_id,key_id) DO UPDATE SET public_key=EXCLUDED.public_key WHERE one_time_prekeys.public_key=EXCLUDED.public_key`, userID, key.ID, key.PublicKey)
+		if err != nil {
+			return err
+		}
+		if affected, err := result.RowsAffected(); err != nil {
+			return err
+		} else if affected == 0 {
+			return ErrPreKeyConflict
+		}
+	}
+	return tx.Commit()
+}
+
+// TakePreKeyBundle atomically reserves at most one one-time pre-key. The
+// signed and Kyber keys remain in the public bundle; one-time keys are removed
+// from the server inventory after being handed to an authenticated requester.
+func (s *Store) TakePreKeyBundle(ctx context.Context, userID string) (json.RawMessage, *OneTimePreKey, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	var bundle json.RawMessage
+	if err := tx.QueryRowContext(ctx, `SELECT public_key_bundle FROM users WHERE id=$1`, userID).Scan(&bundle); err != nil {
+		return nil, nil, err
+	}
+	var key OneTimePreKey
+	err = tx.QueryRowContext(ctx, `SELECT key_id,public_key FROM one_time_prekeys WHERE user_id=$1 ORDER BY key_id LIMIT 1 FOR UPDATE SKIP LOCKED`, userID).Scan(&key.ID, &key.PublicKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		if err := tx.Commit(); err != nil {
+			return nil, nil, err
+		}
+		return bundle, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM one_time_prekeys WHERE user_id=$1 AND key_id=$2`, userID, key.ID); err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return bundle, &key, nil
 }
 
 type ContactMatch struct {

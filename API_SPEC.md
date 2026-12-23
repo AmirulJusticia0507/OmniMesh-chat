@@ -22,6 +22,15 @@ Payload:
 
 Nomor telepon opsional sampai proses verifikasi dimulai. Respons `201` mengembalikan `user_id`, status verifikasi, dan token akses. Implementasi wajib membatasi laju percobaan serta tidak mengungkap apakah nomor tertentu terdaftar melalui respons yang berbeda.
 
+Klien Flutter native mendaftarkan `public_key_bundle` Signal v1 yang berisi identity public key, signed pre-key, Kyber pre-key, dan hingga 100 one-time public pre-keys. Server menyimpan inventory one-time key terpisah dan menghapus key dari inventory saat dibagikan. Private key tidak boleh dikirim ke server. Bundle WebCrypto P-256 milik PWA tetap prototipe terpisah dan tidak dapat dipakai sebagai bundle Signal.
+
+## Pre-key Signal
+
+- `PUT /users/me/prekeys` (Bearer) menerbitkan bundle Signal publik yang sama dan menambahkan one-time pre-key baru untuk replenishment. ID key per perangkat harus unik dan tidak digunakan ulang.
+- `GET /users/{user_id}/prekey-bundle` (Bearer) mengembalikan public bundle dan, bila tersedia, satu one-time pre-key yang direservasi secara atomik. Bila inventory habis, bundle tetap dikembalikan tanpa one-time key.
+- Klien penerima wajib memverifikasi signature signed pre-key dan Kyber pre-key terhadap identity key sebelum memproses bundle. Endpoint ini hanya menyimpan/mendistribusikan public key; ia tidak membuat sesi atau membuktikan keaslian identity key.
+- Pengambilan bundle belum mengimplementasikan pembangunan sesi Double Ratchet atau penghapusan private one-time key setelah pesan pre-key berhasil diproses.
+
 ## Verifikasi nomor
 
 - `POST /phone-verifications` (Bearer) dengan `{ "phone_number": "+628123456789" }` meminta kode SMS.

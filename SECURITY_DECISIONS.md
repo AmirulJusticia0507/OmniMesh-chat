@@ -8,7 +8,7 @@ Keputusan ini mengarahkan prototipe dan bukan pengganti review keamanan independ
 - Versi dependensi awal dikunci melalui `pubspec.lock`. Perubahan versi perlu peninjauan changelog dan kompatibilitas data sesi.
 - Fingerprint kunci identitas harus dapat dibandingkan melalui QR atau kanal lain. Perubahan kunci menahan pengiriman sampai pengguna mengonfirmasi.
 - Server/relay hanya boleh menerima envelope ciphertext dan metadata routing minimum. Ukuran, waktu, sender/recipient, dan status tetap dapat terlihat pada rancangan ini.
-- Penyimpanan ratchet wajib durable dan atomik. Sampai persistent libsignal stores, pre-key publication/consumption, dan review independen selesai, klien tidak boleh mengklaim chat E2EE siap produksi.
+- Penyimpanan ratchet wajib durable dan atomik. Publikasi/fetch public pre-key bundle sudah tersedia sebagai fondasi; sampai persistent libsignal stores, pemrosesan pesan pre-key, verifikasi fingerprint, dan review independen selesai, klien tidak boleh mengklaim chat E2EE siap produksi.
 
 ## Nomor telepon dan akun
 

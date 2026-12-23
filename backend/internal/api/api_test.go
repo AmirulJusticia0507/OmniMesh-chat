@@ -68,6 +68,50 @@ func TestLookupRequiresAuth(t *testing.T) {
 	}
 }
 
+func TestPreKeyRoutesRequireAuth(t *testing.T) {
+	a := New(nil, []byte(testSecret))
+	for _, tc := range []struct {
+		method  string
+		path    string
+		handler http.Handler
+	}{
+		{http.MethodPut, "/api/v1/users/me/prekeys", a.auth(http.HandlerFunc(a.publishPreKeys))},
+		{http.MethodGet, "/api/v1/users/123e4567-e89b-12d3-a456-426614174000/prekey-bundle", a.auth(http.HandlerFunc(a.takePreKeyBundle))},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
+		rec := httptest.NewRecorder()
+		tc.handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s status=%d body=%s", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestValidatePreKeyPublication(t *testing.T) {
+	encoded := base64.RawURLEncoding.EncodeToString([]byte("public-key-bytes"))
+	signature := base64.RawURLEncoding.EncodeToString(make([]byte, 64))
+	p := preKeyPublication{
+		Version: 1, Protocol: "signal-libsignal-pqxdh", RegistrationID: 3, DeviceID: 1,
+		IdentityKey:    encoded,
+		SignedPreKey:   publicPreKey{ID: 1, PublicKey: encoded, Signature: signature, Timestamp: 1},
+		KyberPreKey:    publicPreKey{ID: 1, PublicKey: encoded, Signature: signature, Timestamp: 1},
+		OneTimePreKeys: []publicPreKey{{ID: 9, PublicKey: encoded}},
+	}
+	keys, err := p.validate()
+	if err != nil || len(keys) != 1 || string(keys[0].PublicKey) != "public-key-bytes" {
+		t.Fatalf("valid publication rejected: keys=%v err=%v", keys, err)
+	}
+	p.Protocol = "webcrypto-p256-prototype"
+	if _, err := p.validate(); err == nil {
+		t.Fatal("non-Signal bundle was accepted")
+	}
+	p.Protocol = "signal-libsignal-pqxdh"
+	p.OneTimePreKeys = append(p.OneTimePreKeys, p.OneTimePreKeys[0])
+	if _, err := p.validate(); err == nil {
+		t.Fatal("duplicate one-time key id was accepted")
+	}
+}
+
 func TestValidPhone(t *testing.T) {
 	for _, phone := range []string{"+628123456789", "+14155552671"} {
 		if !validPhone(phone) {
@@ -150,9 +194,10 @@ func TestCORSOriginPolicy(t *testing.T) {
 
 	allowed := httptest.NewRequest(http.MethodOptions, "/api/v1/messages/pending", nil)
 	allowed.Header.Set("Origin", "https://chat.example.test")
+	allowed.Header.Set("Access-Control-Request-Method", "PUT")
 	rec = httptest.NewRecorder()
 	a.Handler().ServeHTTP(rec, allowed)
-	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "https://chat.example.test" {
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "https://chat.example.test" || !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "PUT") {
 		t.Fatalf("allowed preflight status=%d headers=%v", rec.Code, rec.Header())
 	}
 }

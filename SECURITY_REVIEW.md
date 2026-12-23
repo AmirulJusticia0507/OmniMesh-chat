@@ -13,6 +13,7 @@ Dokumen ini adalah checklist review internal untuk prototipe. **Bukan** penggant
 - [ ] TLS terminasi, HSTS, dan hardening reverse proxy di lingkungan deployment.
 - [ ] Secret manager dan rotasi `JWT_SECRET`; refresh/revocation token belum ada.
 - [ ] E2EE produksi: publikasi/consumption pre-key, penyimpanan sesi Double Ratchet persisten/atomik, verifikasi fingerprint/QR, dan penanganan perubahan kunci.
+- [~] Fondasi pre-key Signal: private record dibuat di klien dan disimpan di secure storage; server menyimpan public bundle dan mereservasi one-time public key sekali per fetch. Verifikasi bundle saat membangun sesi, penghapusan private pre-key setelah decrypt, replenish otomatis, dan tes dua perangkat belum tersedia.
 - [ ] Review keamanan independen atas protokol dan implementasi.
 
 ## Privasi

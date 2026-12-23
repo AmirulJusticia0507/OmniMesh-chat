@@ -59,6 +59,26 @@ class MessengerApi {
     _disposed = false;
   }
 
+  Future<void> publishPreKeyBundle(String publicBundleJson) async {
+    if (token == null) throw StateError('Register or restore a session first');
+    final response = await http.put(
+      _base.resolve('/api/v1/users/me/prekeys'),
+      headers: _headers,
+      body: publicBundleJson,
+    );
+    if (response.statusCode != 204) throw ApiException.fromResponse(response);
+  }
+
+  Future<Map<String, dynamic>> fetchPreKeyBundle(String recipientId) async {
+    if (token == null) throw StateError('Register or restore a session first');
+    final response = await http.get(
+      _base.resolve('/api/v1/users/$recipientId/prekey-bundle'),
+      headers: _headers,
+    );
+    if (response.statusCode != 200) throw ApiException.fromResponse(response);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<void> connect({required void Function(String) onNewMessage}) async {
     if (token == null) throw StateError('Register or restore a session first');
     _disposed = false;

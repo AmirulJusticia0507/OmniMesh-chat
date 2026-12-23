@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -49,6 +50,8 @@ func (a *API) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("POST /api/v1/users", a.register)
+	m.Handle("PUT /api/v1/users/me/prekeys", a.auth(http.HandlerFunc(a.publishPreKeys)))
+	m.Handle("GET /api/v1/users/{id}/prekey-bundle", a.auth(http.HandlerFunc(a.takePreKeyBundle)))
 	m.Handle("POST /api/v1/phone-verifications", a.auth(http.HandlerFunc(a.startVerification)))
 	m.Handle("POST /api/v1/phone-verifications/{id}/confirm", a.auth(http.HandlerFunc(a.confirmVerification)))
 	m.Handle("DELETE /api/v1/users/me", a.auth(http.HandlerFunc(a.deleteAccount)))
@@ -75,7 +78,7 @@ func (a *API) cors(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Add("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -91,7 +94,7 @@ func (a *API) rateLimit(next http.Handler) http.Handler {
 		if host, _, err := net.SplitHostPort(key); err == nil {
 			key = host
 		}
-		if r.Method == http.MethodPost {
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
 			route := r.URL.Path
 			if strings.HasPrefix(route, "/api/v1/messages/") && strings.HasSuffix(route, "/status") {
 				route = "/api/v1/messages/*/status"
@@ -134,6 +137,124 @@ type userPayload struct {
 	PublicKey   json.RawMessage `json:"public_key_bundle"`
 }
 
+type preKeyPublication struct {
+	Version        int            `json:"version"`
+	Protocol       string         `json:"protocol"`
+	RegistrationID int            `json:"registration_id"`
+	DeviceID       int            `json:"device_id"`
+	IdentityKey    string         `json:"identity_key"`
+	SignedPreKey   publicPreKey   `json:"signed_pre_key"`
+	KyberPreKey    publicPreKey   `json:"kyber_pre_key"`
+	OneTimePreKeys []publicPreKey `json:"one_time_pre_keys"`
+}
+
+type publicPreKey struct {
+	ID        uint32 `json:"id"`
+	PublicKey string `json:"public_key"`
+	Signature string `json:"signature,omitempty"`
+	Timestamp int64  `json:"timestamp,omitempty"`
+}
+
+func (p preKeyPublication) validate() ([]store.OneTimePreKey, error) {
+	if p.Version != 1 || p.Protocol != "signal-libsignal-pqxdh" || p.RegistrationID < 1 || p.RegistrationID > 16383 || p.DeviceID < 1 || p.DeviceID > 127 || len(p.OneTimePreKeys) > 100 {
+		return nil, errors.New("invalid pre-key bundle metadata")
+	}
+	if _, err := decodePublicKey(p.IdentityKey); err != nil {
+		return nil, err
+	}
+	if _, err := decodePublicKey(p.SignedPreKey.PublicKey); err != nil || p.SignedPreKey.Signature == "" {
+		return nil, errors.New("invalid signed pre-key")
+	}
+	signedSignature, err := decodePublicKey(p.SignedPreKey.Signature)
+	if err != nil || len(signedSignature) != 64 {
+		return nil, errors.New("invalid signed pre-key signature")
+	}
+	if _, err := decodePublicKey(p.KyberPreKey.PublicKey); err != nil || p.KyberPreKey.Signature == "" {
+		return nil, errors.New("invalid Kyber pre-key")
+	}
+	kyberSignature, err := decodePublicKey(p.KyberPreKey.Signature)
+	if err != nil || len(kyberSignature) != 64 {
+		return nil, errors.New("invalid Kyber pre-key signature")
+	}
+	seen := make(map[uint32]bool, len(p.OneTimePreKeys))
+	keys := make([]store.OneTimePreKey, 0, len(p.OneTimePreKeys))
+	for _, key := range p.OneTimePreKeys {
+		publicKey, err := decodePublicKey(key.PublicKey)
+		if key.Signature != "" || key.Timestamp != 0 || err != nil || seen[key.ID] {
+			return nil, errors.New("invalid one-time pre-key")
+		}
+		seen[key.ID] = true
+		keys = append(keys, store.OneTimePreKey{ID: key.ID, PublicKey: publicKey})
+	}
+	return keys, nil
+}
+
+func decodePublicKey(raw string) ([]byte, error) {
+	if raw == "" || len(raw) > 8192 {
+		return nil, errors.New("invalid public key encoding")
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(raw, "="))
+	if err != nil || len(decoded) == 0 || len(decoded) > 4096 {
+		return nil, errors.New("invalid public key encoding")
+	}
+	return decoded, nil
+}
+
+func (a *API) publishPreKeys(w http.ResponseWriter, r *http.Request) {
+	var p preKeyPublication
+	if !decode(w, r, &p) {
+		return
+	}
+	keys, err := p.validate()
+	if err != nil {
+		fail(w, 400, "invalid_prekey_bundle", err.Error())
+		return
+	}
+	p.OneTimePreKeys = nil
+	bundle, err := json.Marshal(p)
+	if err != nil {
+		fail(w, 400, "invalid_prekey_bundle", "could not encode pre-key bundle")
+		return
+	}
+	if err := a.db.PublishPreKeys(r.Context(), userID(r), bundle, keys); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			fail(w, 404, "account_not_found", "account not found")
+		} else if errors.Is(err, store.ErrPreKeyConflict) {
+			fail(w, 409, "prekey_id_conflict", "one-time pre-key id was reused")
+		} else {
+			fail(w, 503, "prekey_store_unavailable", "pre-key bundle could not be stored")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) takePreKeyBundle(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !validUUID(id) {
+		fail(w, 400, "invalid_user_id", "user id must be a UUID")
+		return
+	}
+	bundle, key, err := a.db.TakePreKeyBundle(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(w, 404, "prekey_bundle_not_found", "pre-key bundle not found")
+		return
+	}
+	if err != nil {
+		fail(w, 503, "prekey_store_unavailable", "pre-key bundle could not be loaded")
+		return
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(bundle, &decoded); err != nil {
+		fail(w, 503, "invalid_stored_bundle", "stored pre-key bundle is invalid")
+		return
+	}
+	if key != nil {
+		decoded["one_time_pre_key"] = publicPreKey{ID: key.ID, PublicKey: base64.RawURLEncoding.EncodeToString(key.PublicKey)}
+	}
+	write(w, 200, decoded)
+}
+
 func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	var p userPayload
 	if !decode(w, r, &p) {
@@ -147,7 +268,31 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid_phone", "phone number must use E.164 format")
 		return
 	}
-	u, err := a.db.CreateUser(r.Context(), strings.TrimSpace(p.DisplayName), p.Phone, p.PublicKey)
+	publicBundle := p.PublicKey
+	var oneTimePreKeys []store.OneTimePreKey
+	var protocol struct {
+		Protocol string `json:"protocol"`
+	}
+	if err := json.Unmarshal(p.PublicKey, &protocol); err == nil && protocol.Protocol == "signal-libsignal-pqxdh" {
+		var publication preKeyPublication
+		if err := json.Unmarshal(p.PublicKey, &publication); err != nil {
+			fail(w, 400, "invalid_prekey_bundle", "pre-key bundle is invalid")
+			return
+		}
+		keys, err := publication.validate()
+		if err != nil {
+			fail(w, 400, "invalid_prekey_bundle", err.Error())
+			return
+		}
+		publication.OneTimePreKeys = nil
+		publicBundle, err = json.Marshal(publication)
+		if err != nil {
+			fail(w, 400, "invalid_prekey_bundle", "could not encode pre-key bundle")
+			return
+		}
+		oneTimePreKeys = keys
+	}
+	u, err := a.db.CreateUserWithPreKeys(r.Context(), strings.TrimSpace(p.DisplayName), p.Phone, publicBundle, oneTimePreKeys)
 	if err != nil {
 		fail(w, 409, "registration_failed", "account could not be created")
 		return

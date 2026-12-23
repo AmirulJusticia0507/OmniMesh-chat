@@ -4,7 +4,7 @@ Urutan ini menempatkan keputusan keamanan dan kontrak data sebelum fitur transpo
 
 ## Fase 0: Keputusan dan review desain
 
-- [~] Pilih protokol E2EE mapan dan siapkan review keamanan sebelum implementasi produksi. **Dipilih:** Signal Protocol (`libsignal`, PQXDH/Double Ratchet). Review independen belum diminta/dilakukan; klaim produksi tetap diblokir sampai pre-key bundle, penyimpanan ratchet persisten/atomik, manajemen sesi, dan review selesai.
+- [~] Pilih protokol E2EE mapan dan siapkan review keamanan sebelum implementasi produksi. **Dipilih:** Signal Protocol (`libsignal`, PQXDH/Double Ratchet). Klien Flutter kini membuat/menyimpan record pre-key dan backend menerbitkan serta mengambil public bundle dengan one-time key sekali pakai. Sesi Double Ratchet persisten, konsumsi private pre-key, manajemen sesi, verifikasi identitas pengguna, dan review independen masih pending; belum boleh mengklaim E2EE siap produksi.
 - [x] Tetapkan alur verifikasi nomor, privasi discovery kontak, model metadata, retensi, dan penghapusan akun. Didokumentasikan di `SECURITY_DECISIONS.md` dan `API_SPEC.md` (OTP Twilio Verify opsional, UUID acak, discovery lokal tanpa nomor/fingerprint penuh, retensi 30 hari/default expiry, penghapusan akun+pesan via `DELETE /api/v1/users/me`).
 - [x] Validasi pilihan transport lokal serta batas platform Android/iOS melalui prototipe. **Keputusan awal:** adaptor `nearby` foreground dengan PIN/SAS; BLE connectionless tidak dipakai untuk ciphertext. Validasi perangkat nyata/background/baterai/interoperabilitas masih wajib sebelum klaim dukungan produksi.
 - [x] Bekukan kontrak API dan skema migrasi awal. `API_SPEC.md` + migrasi PostgreSQL awal (`users`, `messages`, `rate_limits`) dan skema Drift lokal (`local_messages`, `relay_packets`) tersedia.
@@ -22,7 +22,7 @@ Catatan progres: backend dasar dapat dikompilasi (`go test ./...` lulus). Rate l
 
 - [x] Setup aplikasi, Drift, migrasi lokal, dan layar onboarding.
 - [x] Implementasi antrean keluar dan status pesan sesuai arsitektur. (Outbox lokal, status QUEUED_LOCAL/RELAYED_MESH/SENT_SERVER/DELIVERED/READ, sync batch + pending fetch + ACK delivery.)
-- [x] Integrasikan penyimpanan kunci terlindungi platform setelah protokol E2EE dipilih. (Identitas Signal disimpan via `flutter_secure_storage`; sesi ratchet/pre-key publikasi persisten masih pending.)
+- [x] Simpan identity dan record signed/Kyber/one-time pre-key di secure storage serta publikasikan public bundle Signal saat registrasi. (Sesi ratchet persisten dan pemakaian/penghapusan one-time private key belum diimplementasikan.)
 
 ## Fase 3: Transport online
 

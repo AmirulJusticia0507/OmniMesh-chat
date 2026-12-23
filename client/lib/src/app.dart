@@ -118,10 +118,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
     });
     try {
       final identity = await widget.vault.loadOrCreateIdentity();
+      final preKeyBundle = await widget.vault.preparePublicPreKeyBundle(
+        identity,
+      );
       await widget.api.register(
         displayName: name.text.trim(),
         phone: phone.text.trim(),
-        publicKeyBundle: widget.vault.publicKeyBundle(identity),
+        publicKeyBundle: preKeyBundle,
       );
       final id = widget.api.userId!;
       await widget.vault.saveAccount(
@@ -457,7 +460,7 @@ class _HomePageState extends State<HomePage> {
             leading: const Icon(Icons.lock_outline),
             title: const Text('Identitas kriptografi siap'),
             subtitle: const Text(
-              'Signal Protocol dipilih. Chat E2EE aktif menunggu penerbitan pre-key, sesi Double Ratchet persisten, dan review keamanan.',
+              'Klien dapat menerbitkan pre-key Signal. Chat belum E2EE sampai sesi Double Ratchet persisten dan verifikasi identitas selesai.',
             ),
           ),
         ),
@@ -562,7 +565,7 @@ class _HomePageState extends State<HomePage> {
           child: Padding(
             padding: EdgeInsets.all(20),
             child: Text(
-              'Belum ada kontak. Tambahkan kontak lewat pertukaran QR (account ID + fingerprint kunci publik) setelah pre-key bundle dan verifikasi fingerprint tersedia.',
+              'Belum ada kontak. Tambahkan kontak lewat pertukaran QR (account ID + fingerprint kunci publik); verifikasi identitas sebelum sesi Signal diaktifkan.',
             ),
           ),
         ),

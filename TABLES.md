@@ -99,6 +99,14 @@ CREATE TABLE rate_limits (
     window_start TIMESTAMPTZ NOT NULL,
     request_count INTEGER NOT NULL
 );
+
+CREATE TABLE one_time_prekeys (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key_id BIGINT NOT NULL CHECK (key_id BETWEEN 0 AND 4294967295),
+    public_key BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, key_id)
+);
 ```
 
 Primary key `messages.id` memberi idempotensi. Pada konflik, server memastikan pengirim, penerima, versi, dan ciphertext cocok; pesan lama tidak ditimpa. Job server menghapus pesan setelah `expires_at` atau setelah 30 hari. Nomor telepon terverifikasi dan nomor pending disimpan di kolom terpisah; hanya nomor terverifikasi yang memiliki unique constraint.
