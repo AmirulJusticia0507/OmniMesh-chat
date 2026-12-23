@@ -174,7 +174,7 @@ class IdentityVault {
     final records = await _privatePreKeyRecords();
     final keys = records['one_time_pre_key_records'] as Map<String, dynamic>;
     return keys.map(
-      (id, encoded) => MapEntry(id, decodeKey(encoded as String)),
+      (id, encoded) => MapEntry(int.parse(id), decodeKey(encoded as String)),
     );
   }
 
@@ -182,8 +182,9 @@ class IdentityVault {
     final records = await _privatePreKeyRecords();
     final keys = records['one_time_pre_key_records'] as Map<String, dynamic>;
     final value = keys['$id'] as String?;
-    if (value == null)
+    if (value == null) {
       throw StateError('Signal one-time pre-key $id is missing');
+    }
     return value;
   }
 

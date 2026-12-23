@@ -93,8 +93,9 @@ class SignalSessionManager {
     final localName = await _localName();
     final identity = await vault.loadOrCreateIdentity();
     final envelope = base64Url.decode(base64Url.normalize(encodedEnvelope));
-    if (envelope.length < 2)
+    if (envelope.length < 2) {
       throw const FormatException('Invalid Signal envelope');
+    }
     final type = envelope[0];
     final ciphertext = envelope.sublist(1);
     final state = await _load();
@@ -126,7 +127,7 @@ class SignalSessionManager {
         },
         loadPreKey: (id) async =>
             _decode(await vault.loadOneTimePreKeyRecordEncoded(id)),
-        removePreKey: (id) async => state.oneTimePreKeys.add('$id'),
+        removePreKey: (id) async => state.oneTimePreKeys['$id'] = 'consumed',
         loadKyberPreKey: (id) async {
           final record = await vault.loadKyberPreKeyRecord();
           return record.id() == id ? record.serialize() : null;
@@ -156,9 +157,11 @@ class SignalSessionManager {
       throw const FormatException('Unknown Signal message type');
     }
     await _save(state);
-    for (final id in state.oneTimePreKeys) {
+    for (final id in state.oneTimePreKeys.keys) {
       await vault.removeOneTimePreKeyRecord(int.parse(id));
     }
+    state.oneTimePreKeys.clear();
+    await _save(state);
     return utf8.decode(plaintext, allowMalformed: false);
   });
 

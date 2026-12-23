@@ -338,8 +338,9 @@ class _HomePageState extends State<HomePage> {
         bundle: bundle,
         expectedFingerprint: _fingerprint.text.trim(),
       );
-      if (mounted)
+      if (mounted) {
         setState(() => status = 'Fingerprint cocok; sesi Signal dibuat.');
+      }
     } catch (e) {
       if (mounted) setState(() => status = 'Gagal membuat sesi Signal: $e');
     }
@@ -364,12 +365,13 @@ class _HomePageState extends State<HomePage> {
         recipientId: peerId,
         plaintext: text,
       );
-      if (mounted)
+      if (mounted) {
         setState(() {
           _chat.add('Saya: $text');
           _message.clear();
           status = 'Pesan terenkripsi masuk outbox.';
         });
+      }
       await _refresh();
     } catch (e) {
       if (mounted) setState(() => status = 'Pesan belum terkirim: $e');
@@ -399,13 +401,14 @@ class _HomePageState extends State<HomePage> {
           plaintexts.add('[Pesan terenkripsi tidak dapat dibuka: $e]');
         }
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           _chat
             ..clear()
             ..addAll(plaintexts.map((text) => 'Kontak: $text'));
           status = 'Inbox disinkronkan.';
         });
+      }
     } catch (e) {
       if (mounted) setState(() => status = 'Sinkronisasi inbox gagal: $e');
     }
