@@ -293,7 +293,9 @@ class _HomePageState extends State<HomePage> {
         identityKey,
       );
       if (!mounted) return;
-      _fingerprint.text = expected;
+      // Keep the confirmation field empty. Pre-filling our own value would
+      // make the identity check succeed without an out-of-band comparison.
+      _fingerprint.clear();
       final verified = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -304,7 +306,7 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Bandingkan 60 digit ini melalui kanal lain yang kamu percaya sebelum memercayai akun.',
+                'Bandingkan fingerprint perangkat ini dengan yang ditampilkan kontak melalui kanal lain yang kamu percaya. Ketik fingerprint dari perangkat kontak di bawah.',
               ),
               const SizedBox(height: 12),
               SelectableText(
@@ -387,7 +389,10 @@ class _HomePageState extends State<HomePage> {
           .first;
       final plaintexts = <String>[];
       for (final message in messages.where(
-        (message) => message.senderId == peerId && message.cryptoVersion == 2,
+        (message) =>
+            message.senderId == peerId &&
+            message.cryptoVersion == 2 &&
+            message.status != 'READ',
       )) {
         try {
           plaintexts.add(

@@ -15,6 +15,9 @@ Dokumen ini adalah checklist review internal untuk prototipe. **Bukan** penggant
 - [ ] E2EE siap produksi: review independen, uji interoperabilitas multi-perangkat, penanganan perubahan kunci dan recovery, serta pengujian persistence/rollback.
 - [~] Fondasi klien Flutter native tersedia: libsignal PQXDH/Double Ratchet, secure storage, processing pesan pre-key, replay marker, dan pencocokan fingerprint manual. Belum diverifikasi lintas dua perangkat nyata; bukan hasil review keamanan independen. Web PWA belum E2EE.
 - [ ] Review keamanan independen atas protokol dan implementasi.
+- [~] Review kode internal pada 2026-12-23 menemukan dan memperbaiki UX bypass verifikasi: kolom fingerprint sebelumnya otomatis diisi fingerprint lokal sehingga sesi dapat dikonfirmasi tanpa membandingkan perangkat lain. Analyzer Dart untuk `app.dart` dan `signal_session_manager.dart` lulus setelah perbaikan. Review ini bukan review independen.
+- [ ] Inbound plaintext belum dipersistenkan sebagai pesan lokal; UI menandai pesan `READ` setelah decrypt sehingga pesan lama dilewati pada muat berikutnya, tetapi isi yang sudah didekripsi hilang setelah app restart. Rancang penyimpanan riwayat lokal yang terlindungi sebelum menyatakan UX chat selesai.
+- [ ] Pre-key publik dapat terpakai saat bundle diambil meski pengguna membatalkan verifikasi sesi; replenishment/retensi dan pembatasan penyalahgunaan endpoint perlu ditinjau.
 
 ## Privasi
 
