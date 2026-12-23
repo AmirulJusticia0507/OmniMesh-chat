@@ -24,7 +24,7 @@ Catatan progres: backend dasar dapat dikompilasi (`go test ./...` lulus). Rate l
 
 - [x] Setup aplikasi, Drift, migrasi lokal, dan layar onboarding.
 - [x] Implementasi antrean keluar dan status pesan sesuai arsitektur. (Outbox lokal, status QUEUED_LOCAL/RELAYED_MESH/SENT_SERVER/DELIVERED/READ, sync batch + pending fetch + ACK delivery.)
-- [x] Simpan identity dan record signed/Kyber/one-time pre-key di secure storage serta publikasikan public bundle Signal saat registrasi. (Sesi ratchet persisten dan pemakaian/penghapusan one-time private key belum diimplementasikan.)
+- [~] Simpan identity dan record signed/Kyber/one-time pre-key di secure storage serta publikasikan public bundle Signal saat registrasi. Callback libsignal menyimpan sesi ratchet, memproses pesan pre-key, menandai replay, dan menghapus private one-time pre-key setelah state disimpan. Implementasi belum diuji antarperangkat dan lifecycle key belum di-hardening/review independen.
 
 ## Fase 3: Transport online
 
@@ -44,9 +44,9 @@ Catatan: adaptor peer ada sebagai prototipe foreground dengan SAS PIN. Item vali
 ## Fase 5: Relay dan hardening
 
 - [x] Implementasi TTL waktu, hop limit, deduplikasi, kuota, dan pembersihan queue relay. (Lokal: batas payload/hop/expiry, deduplikasi packet_id, kuota 500, cleanup expired/hop habis. Server: purge pesan expired/retensi dan cleanup rate-limit window.)
-- [ ] Uji alur multi-peer dan sinkronisasi ulang setelah koneksi pulih. (Unit test antrean relay/TTL/hop/deduplikasi dan resync otomatis setelah reconnect sudah ditambahkan; uji multi-perangkat nyata belum.)
+- [~] Uji alur multi-peer dan sinkronisasi ulang setelah koneksi pulih. (Lima kasus unit test database lokal mencakup enqueue/status dan relay TTL/hop/deduplikasi; tes tersebut belum dijalankan dalam audit ini. Uji resync multi-peer dan perangkat nyata belum dilakukan.)
 - [ ] Lakukan review keamanan, privasi, observability, dan pemulihan data sebelum rilis. (Checklist dan temuan awal ada di `SECURITY_REVIEW.md`; review independen dan item produksi masih terbuka.)
 
-Catatan verifikasi sebelumnya: analyzer Flutter dan web build lulus; `flutter test --no-pub` (4 tes Drift) lulus. Build APK debug tertahan di Gradle selama 525 detik tanpa output lanjutan dan dihentikan. Jalankan ulang verifikasi klien setelah perubahan Fase 4 ini. iOS/Xcode, PostgreSQL/Docker, Twilio credentials, dan perangkat Android/iOS multi-peer tidak tersedia untuk tes nyata.
+Catatan verifikasi: pada audit 2026-12-23, `dart analyze` untuk `app.dart` dan `signal_session_manager.dart` berhasil tanpa isu; formatter Dart juga berhasil. Analyzer tidak dijalankan untuk seluruh klien dalam putaran audit ini. Suite `client/test/local_database_test.dart` berisi lima tes, tetapi belum dijalankan pada putaran ini. `flutter devices` tidak mengeluarkan daftar perangkat, sehingga uji Android/iOS dua perangkat, performa, background, dan multi-peer belum dilakukan. Catatan build APK yang pernah macet di Gradle tetap berlaku; build penuh belum dikonfirmasi ulang.
 
 Catatan: hardening awal ada di kode/dokumen, tetapi uji multi-peer nyata dan review keamanan independen masih wajib sebelum rilis.
