@@ -2,7 +2,7 @@
 
 OmniMesh Chat adalah proyek awal messenger Flutter dan Go untuk komunikasi online serta pengiriman pesan offline melalui koneksi lokal antarperangkat. Prinsip produk adalah **offline-first**, antrean pesan yang tahan gangguan, dan enkripsi isi pesan di perangkat.
 
-> Status: backend awal, onboarding Flutter, database antrean lokal, transport online, dan adaptor peer sudah tersedia. Klien Flutter menyimpan dan menerbitkan public pre-key bundle Signal; sesi Double Ratchet persisten dan verifikasi identitas belum tersedia, sehingga percakapan E2EE belum siap dipakai.
+> Status: klien Flutter native sekarang memiliki alur sesi Signal Protocol PQXDH/Double Ratchet, penyimpanan sesi melalui secure storage, verifikasi fingerprint manual, serta chat terenkripsi untuk account ID. Web PWA tetap prototipe tanpa E2EE. Fitur native belum siap produksi: belum ada review keamanan independen dan uji antarperangkat menyeluruh.
 
 ## Fitur yang direncanakan
 
@@ -10,7 +10,7 @@ OmniMesh Chat adalah proyek awal messenger Flutter dan Go untuk komunikasi onlin
 - Chat online melalui WebSocket dan backend Go.
 - Penyimpanan lokal SQLite/Drift dan sinkronisasi ulang yang idempoten.
 - Pengiriman lokal melalui teknologi yang didukung perangkat. Dukungan mesh lintas platform masih perlu validasi teknis.
-- Enkripsi pesan di perangkat. Rancangan protokol kriptografi harus ditinjau sebelum dianggap siap produksi.
+- Enkripsi pesan di perangkat memakai libsignal pada klien Flutter native; kesiapan produksi menunggu review independen.
 
 ## Komponen
 

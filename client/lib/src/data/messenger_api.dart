@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'local_database.dart';
+import '../security/signal_session_manager.dart';
 
 class MessengerApi {
   MessengerApi(
@@ -159,6 +160,28 @@ class MessengerApi {
     if (existing?.status != 'READ') {
       await _sendStatus(id, 'DELIVERED');
     }
+  }
+
+  Future<void> sendEncrypted({
+    required SignalSessionManager signal,
+    required String recipientId,
+    required String plaintext,
+  }) async {
+    final senderId = userId;
+    if (senderId == null) throw StateError('Account is not restored');
+    final ciphertext = await signal.encrypt(
+      remoteName: recipientId,
+      plaintext: plaintext,
+    );
+    await database.enqueue(
+      id: 'sig-${DateTime.now().microsecondsSinceEpoch}-$senderId',
+      senderId: senderId,
+      recipientId: recipientId,
+      ciphertext: ciphertext,
+      cryptoVersion: 2,
+      createdAt: DateTime.now().toUtc(),
+    );
+    await syncOutbox();
   }
 
   Future<void> _sendStatus(String id, String status) async {

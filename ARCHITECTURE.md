@@ -15,7 +15,7 @@ Dokumen ini adalah rancangan. Dukungan mesh multi-hop dan protokol E2EE belum te
 
 ## Keputusan protokol dan data
 
-- E2EE menggunakan Signal Protocol melalui `libsignal`; identity key, pre-key, sesi Double Ratchet, dan state harus disimpan durable oleh klien. Implementasi klien saat ini baru membuat identity key; session/pre-key store belum ada.
+- Klien Flutter native memakai Signal Protocol melalui `libsignal`: identity key, pre-key, sesi Double Ratchet, dan state disimpan pada secure storage platform. Operasi sesi diserialisasi; pesan pertama memakai envelope pre-key Signal dan berikutnya memakai Signal message. Pengguna wajib membandingkan fingerprint identitas melalui kanal lain sebelum sesi dibuat. Implementasi dan penyimpanan state ini tetap menunggu pengujian antarperangkat serta review independen sebelum dinyatakan siap produksi. Web PWA belum memakai protokol ini.
 - WebSocket autentikasi memakai subprotocol khusus untuk mendukung browser tanpa token pada URL.
 - PostgreSQL menyimpan `pending_phone_e164` terpisah dari nomor terverifikasi agar registrasi nomor yang belum diverifikasi tidak dapat memblokir pemiliknya.
 - Pesan kedaluwarsa menurut `expires_at` atau 30 hari setelah diterima server. Relay lokal dibatasi 5 hop, 48 jam maksimum, payload 256 KiB, dan 500 paket per perangkat.

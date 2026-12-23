@@ -12,8 +12,8 @@ Dokumen ini adalah checklist review internal untuk prototipe. **Bukan** penggant
 - [x] ACK status penerima tidak dapat mundur (`DELIVERED`/`READ`), dan update status memeriksa kepemilikan penerima.
 - [ ] TLS terminasi, HSTS, dan hardening reverse proxy di lingkungan deployment.
 - [ ] Secret manager dan rotasi `JWT_SECRET`; refresh/revocation token belum ada.
-- [ ] E2EE produksi: publikasi/consumption pre-key, penyimpanan sesi Double Ratchet persisten/atomik, verifikasi fingerprint/QR, dan penanganan perubahan kunci.
-- [~] Fondasi pre-key Signal: private record dibuat di klien dan disimpan di secure storage; server menyimpan public bundle dan mereservasi one-time public key sekali per fetch. Verifikasi bundle saat membangun sesi, penghapusan private pre-key setelah decrypt, replenish otomatis, dan tes dua perangkat belum tersedia.
+- [ ] E2EE siap produksi: review independen, uji interoperabilitas multi-perangkat, penanganan perubahan kunci dan recovery, serta pengujian persistence/rollback.
+- [~] Fondasi klien Flutter native tersedia: libsignal PQXDH/Double Ratchet, secure storage, processing pesan pre-key, replay marker, dan pencocokan fingerprint manual. Belum diverifikasi lintas dua perangkat nyata; bukan hasil review keamanan independen. Web PWA belum E2EE.
 - [ ] Review keamanan independen atas protokol dan implementasi.
 
 ## Privasi
@@ -43,5 +43,5 @@ Dokumen ini adalah checklist review internal untuk prototipe. **Bukan** penggant
 ## Catatan Pengujian
 
 - Backend: `go test ./...` (validasi token, validasi pesan, auth, CORS origin policy).
-- Klien: `flutter analyze`, `flutter test` (idempotensi enqueue, status monoton, batas relay TTL/hop/deduplikasi/cleanup).
+- Klien: pada perubahan Signal terbaru formatter Dart selesai; `dart analyze` macet di tahap “Analyzing…” tanpa hasil dan dihentikan. Implementasi perlu dianalisis ulang dan dites pada mesin Flutter yang berfungsi.
 - Belum dijalankan di lingkungan ini: uji integrasi PostgreSQL nyata, OTP provider nyata, build iOS, dan uji perangkat Android/iOS multi-peer.

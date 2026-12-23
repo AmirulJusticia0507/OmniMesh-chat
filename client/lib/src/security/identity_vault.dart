@@ -11,6 +11,8 @@ class IdentityVault {
   static const _accountKey = 'account_id';
   static const _tokenKey = 'access_token';
   static const _nameKey = 'display_name';
+  static const signalRegistrationIdKey = 'signal_registration_id_v1';
+  static const signalProtocolStateKey = 'signal_protocol_state_v1';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   Future<IdentityKeyPair> loadOrCreateIdentity() async {
@@ -46,6 +48,19 @@ class IdentityVault {
   Future<String?> phoneNumber() => _storage.read(key: 'phone_number');
   Future<String?> accessToken() => _storage.read(key: _tokenKey);
   Future<String?> displayName() => _storage.read(key: _nameKey);
+  Future<int> registrationId() async {
+    final saved = await _storage.read(key: signalRegistrationIdKey);
+    if (saved != null) return int.parse(saved);
+    final generated = Random.secure().nextInt(16383) + 1;
+    await _storage.write(key: signalRegistrationIdKey, value: '$generated');
+    return generated;
+  }
+
+  Future<String?> readProtocolState() =>
+      _storage.read(key: signalProtocolStateKey);
+
+  Future<void> writeProtocolState(String value) =>
+      _storage.write(key: signalProtocolStateKey, value: value);
   Future<String> preparePublicPreKeyBundle(IdentityKeyPair identity) async {
     final saved = await _storage.read(key: _preKeyBundleKey);
     if (saved != null) {
@@ -105,7 +120,7 @@ class IdentityVault {
     final bundle = <String, Object>{
       'version': 1,
       'protocol': 'signal-libsignal-pqxdh',
-      'registration_id': Random.secure().nextInt(16383) + 1,
+      'registration_id': await registrationId(),
       'device_id': 1,
       'identity_key': _encode(identity.publicKey),
       'signed_pre_key': {
@@ -153,6 +168,35 @@ class IdentityVault {
     return encoded == null
         ? null
         : PreKeyRecord.deserialize(bytes: decodeKey(encoded));
+  }
+
+  Future<Map<int, Uint8List>> loadOneTimePreKeyRecords() async {
+    final records = await _privatePreKeyRecords();
+    final keys = records['one_time_pre_key_records'] as Map<String, dynamic>;
+    return keys.map(
+      (id, encoded) => MapEntry(id, decodeKey(encoded as String)),
+    );
+  }
+
+  Future<String> loadOneTimePreKeyRecordEncoded(int id) async {
+    final records = await _privatePreKeyRecords();
+    final keys = records['one_time_pre_key_records'] as Map<String, dynamic>;
+    final value = keys['$id'] as String?;
+    if (value == null)
+      throw StateError('Signal one-time pre-key $id is missing');
+    return value;
+  }
+
+  Future<void> removeOneTimePreKeyRecord(int id) async {
+    final saved = await _storage.read(key: _preKeyBundleKey);
+    if (saved == null) throw StateError('Signal pre-key records are missing');
+    final records = jsonDecode(saved) as Map<String, dynamic>;
+    final keys = Map<String, dynamic>.from(
+      records['one_time_pre_key_records'] as Map,
+    );
+    keys.remove('$id');
+    records['one_time_pre_key_records'] = keys;
+    await _storage.write(key: _preKeyBundleKey, value: jsonEncode(records));
   }
 
   Future<Map<String, dynamic>> _privatePreKeyRecords() async {

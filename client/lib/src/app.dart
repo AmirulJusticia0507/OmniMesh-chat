@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:libsignal/libsignal.dart';
@@ -7,6 +8,7 @@ import 'package:nearby/nearby.dart' show ConnectionRequest, Peer;
 import 'data/local_database.dart';
 import 'data/messenger_api.dart';
 import 'security/identity_vault.dart';
+import 'security/signal_session_manager.dart';
 import 'transport/nearby_mesh.dart';
 
 class OmniMeshApp extends StatefulWidget {
@@ -19,6 +21,7 @@ class OmniMeshApp extends StatefulWidget {
 
 class _OmniMeshAppState extends State<OmniMeshApp> {
   late final MessengerApi api = MessengerApi(widget.database);
+  late final SignalSessionManager signal = SignalSessionManager(widget.vault);
   IdentityKeyPair? identity;
   String? accountId;
   String? displayName;
@@ -84,6 +87,8 @@ class _OmniMeshAppState extends State<OmniMeshApp> {
             api: api,
             database: widget.database,
             accountId: accountId!,
+            vault: widget.vault,
+            signal: signal,
           ),
   );
 }
@@ -227,6 +232,8 @@ class HomePage extends StatefulWidget {
     required this.api,
     required this.database,
     required this.accountId,
+    required this.vault,
+    required this.signal,
     this.phone,
   });
   final String name;
@@ -234,11 +241,17 @@ class HomePage extends StatefulWidget {
   final MessengerApi api;
   final LocalDatabase database;
   final String accountId;
+  final IdentityVault vault;
+  final SignalSessionManager signal;
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
+  final _peerId = TextEditingController();
+  final _message = TextEditingController();
+  final _fingerprint = TextEditingController();
+  final List<String> _chat = [];
   late final NearbyMesh nearby = NearbyMesh(
     database: widget.database,
     accountId: widget.accountId,
@@ -263,7 +276,139 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _connectionRequests?.cancel();
     nearby.dispose();
+    _peerId.dispose();
+    _message.dispose();
+    _fingerprint.dispose();
     super.dispose();
+  }
+
+  Future<void> _startSignalSession() async {
+    final peerId = _peerId.text.trim();
+    if (peerId.isEmpty) return;
+    try {
+      final bundle = await widget.api.fetchPreKeyBundle(peerId);
+      final identityKey = bundle['identity_key'] as String;
+      final expected = await widget.signal.displayFingerprint(
+        peerId,
+        identityKey,
+      );
+      if (!mounted) return;
+      _fingerprint.text = expected;
+      final verified = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Verifikasi identitas Signal'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Bandingkan 60 digit ini melalui kanal lain yang kamu percaya sebelum memercayai akun.',
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                expected,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _fingerprint,
+                decoration: const InputDecoration(
+                  labelText: 'Ketik ulang fingerprint dari perangkat kontak',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Verifikasi'),
+            ),
+          ],
+        ),
+      );
+      if (verified != true) return;
+      await widget.signal.establishSession(
+        remoteId: peerId,
+        bundle: bundle,
+        expectedFingerprint: _fingerprint.text.trim(),
+      );
+      if (mounted)
+        setState(() => status = 'Fingerprint cocok; sesi Signal dibuat.');
+    } catch (e) {
+      if (mounted) setState(() => status = 'Gagal membuat sesi Signal: $e');
+    }
+  }
+
+  Future<void> _sendSignalMessage() async {
+    final peerId = _peerId.text.trim();
+    final text = _message.text.trim();
+    if (peerId.isEmpty || text.isEmpty) return;
+    try {
+      final encodedState = await widget.vault.readProtocolState();
+      final protocolState = encodedState == null
+          ? <String, dynamic>{}
+          : jsonDecode(encodedState) as Map<String, dynamic>;
+      final identities =
+          protocolState['identities'] as Map<String, dynamic>? ?? {};
+      if (!identities.containsKey('$peerId:1')) {
+        throw StateError('Buat dan verifikasi sesi Signal terlebih dahulu');
+      }
+      await widget.api.sendEncrypted(
+        signal: widget.signal,
+        recipientId: peerId,
+        plaintext: text,
+      );
+      if (mounted)
+        setState(() {
+          _chat.add('Saya: $text');
+          _message.clear();
+          status = 'Pesan terenkripsi masuk outbox.';
+        });
+      await _refresh();
+    } catch (e) {
+      if (mounted) setState(() => status = 'Pesan belum terkirim: $e');
+    }
+  }
+
+  Future<void> _loadEncryptedInbox() async {
+    try {
+      await widget.api.syncAll();
+      final peerId = _peerId.text.trim();
+      final messages = await widget.database
+          .watchConversation(peerId, widget.accountId)
+          .first;
+      final plaintexts = <String>[];
+      for (final message in messages.where(
+        (message) => message.senderId == peerId && message.cryptoVersion == 2,
+      )) {
+        try {
+          plaintexts.add(
+            await widget.signal.decrypt(
+              remoteName: peerId,
+              encodedEnvelope: message.ciphertext,
+            ),
+          );
+          await widget.database.updateStatus(message.id, 'READ');
+        } catch (e) {
+          plaintexts.add('[Pesan terenkripsi tidak dapat dibuka: $e]');
+        }
+      }
+      if (mounted)
+        setState(() {
+          _chat
+            ..clear()
+            ..addAll(plaintexts.map((text) => 'Kontak: $text'));
+          status = 'Inbox disinkronkan.';
+        });
+    } catch (e) {
+      if (mounted) setState(() => status = 'Sinkronisasi inbox gagal: $e');
+    }
   }
 
   Future<void> _toggleNearby() async {
@@ -460,7 +605,7 @@ class _HomePageState extends State<HomePage> {
             leading: const Icon(Icons.lock_outline),
             title: const Text('Identitas kriptografi siap'),
             subtitle: const Text(
-              'Klien dapat menerbitkan pre-key Signal. Chat belum E2EE sampai sesi Double Ratchet persisten dan verifikasi identitas selesai.',
+              'Signal Protocol PQXDH dan Double Ratchet aktif untuk klien native; cocokkan fingerprint kontak sebelum sesi.',
             ),
           ),
         ),
@@ -478,6 +623,61 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Chat Signal',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _peerId,
+                  decoration: const InputDecoration(
+                    labelText: 'Account ID kontak',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _startSignalSession,
+                  child: const Text('Ambil pre-key dan verifikasi fingerprint'),
+                ),
+                for (final line in _chat)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Text(line),
+                  ),
+                TextField(
+                  controller: _message,
+                  decoration: const InputDecoration(
+                    labelText: 'Pesan',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _sendSignalMessage,
+                        child: const Text('Kirim terenkripsi'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: _loadEncryptedInbox,
+                      child: const Text('Muat pesan'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.outbox_outlined),
