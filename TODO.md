@@ -4,7 +4,9 @@ Urutan ini menempatkan keputusan keamanan dan kontrak data sebelum fitur transpo
 
 ## Fase 0: Keputusan dan review desain
 
-- [~] Pilih protokol E2EE mapan dan siapkan review keamanan sebelum implementasi produksi. **Dipilih:** Signal Protocol (`libsignal`, PQXDH/Double Ratchet). Klien Flutter kini membuat/menyimpan record pre-key dan backend menerbitkan serta mengambil public bundle dengan one-time key sekali pakai. Sesi Double Ratchet persisten, konsumsi private pre-key, manajemen sesi, verifikasi identitas pengguna, dan review independen masih pending; belum boleh mengklaim E2EE siap produksi.
+- [x] Pilih protokol E2EE mapan. **Dipilih:** Signal Protocol (`libsignal`, PQXDH/Double Ratchet). Keputusan desain dan batas klaim produksi tercatat di `SECURITY_DECISIONS.md`.
+- [~] Implementasi awal E2EE klien Flutter native: record pre-key dibuat dan dipublikasikan, sesi Double Ratchet diserialisasi ke secure storage, pesan pre-key diproses dengan konsumsi private one-time pre-key/replay marker, dan pembuatan sesi meminta pencocokan fingerprint manual. Ada UI percakapan awal untuk mengirim/memuat pesan. Ini belum divalidasi end-to-end antarperangkat; review independen, rotasi/replenish pre-key, recovery, perubahan identitas, dan hardening atomisitas tetap pending. **Jangan klaim siap produksi. Web PWA belum E2EE.**
+- [ ] Lakukan review keamanan independen atas protokol, callback store, lifecycle pre-key/ratchet, serta UX verifikasi dan perubahan identitas sebelum rilis produksi.
 - [x] Tetapkan alur verifikasi nomor, privasi discovery kontak, model metadata, retensi, dan penghapusan akun. Didokumentasikan di `SECURITY_DECISIONS.md` dan `API_SPEC.md` (OTP Twilio Verify opsional, UUID acak, discovery lokal tanpa nomor/fingerprint penuh, retensi 30 hari/default expiry, penghapusan akun+pesan via `DELETE /api/v1/users/me`).
 - [x] Validasi pilihan transport lokal serta batas platform Android/iOS melalui prototipe. **Keputusan awal:** adaptor `nearby` foreground dengan PIN/SAS; BLE connectionless tidak dipakai untuk ciphertext. Validasi perangkat nyata/background/baterai/interoperabilitas masih wajib sebelum klaim dukungan produksi.
 - [x] Bekukan kontrak API dan skema migrasi awal. `API_SPEC.md` + migrasi PostgreSQL awal (`users`, `messages`, `rate_limits`) dan skema Drift lokal (`local_messages`, `relay_packets`) tersedia.
@@ -34,7 +36,7 @@ Catatan progres: backend dasar dapat dikompilasi (`go test ./...` lulus). Rate l
 
 - [x] Buat adaptor untuk platform yang dipilih dan dokumentasikan dukungan OS/perangkat. (Adaptor `nearby` foreground; dokumentasi batasan di README/SECURITY_DECISIONS.)
 - [x] Implementasikan permintaan izin runtime dan UI discovery/koneksi dengan verifikasi SAS sebelum peer dipercaya. (Perubahan prototipe tersedia di klien.)
-- [ ] Validasi izin, background behavior, konsumsi baterai, dan transfer pesan langsung pada perangkat nyata. (Belum ada perangkat; transport masih foreground dan alur E2EE belum terhubung ke UI chat.)
+- [ ] Validasi izin, background behavior, konsumsi baterai, serta kirim/terima E2EE langsung pada dua perangkat nyata. (UI chat awal tersedia; validasi perangkat belum dilakukan. Transport masih foreground.)
 - [ ] Ukur performa pada perangkat nyata; hindari klaim jangkauan sebelum hasil tersedia.
 
 Catatan: adaptor peer ada sebagai prototipe foreground dengan SAS PIN. Item validasi perangkat nyata belum dapat diselesaikan di lingkungan ini.
