@@ -1,0 +1,2 @@
+# Local environment files can contain development or deployment secrets.
+backend/.env
