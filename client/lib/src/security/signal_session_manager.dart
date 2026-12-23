@@ -99,14 +99,18 @@ class SignalSessionManager {
     final type = envelope[0];
     final ciphertext = envelope.sublist(1);
     final state = await _load();
-    final loadSession = (String name, int device) async =>
+    Future<Uint8List?> loadSession(String name, int device) async =>
         state.sessions[_key(name, device)];
-    final storeSession = (String name, int device, Uint8List record) async =>
-        state.sessions[_key(name, device)] = record;
-    final getIdentity = (String name, int device) async =>
+    Future<void> storeSession(String name, int device, Uint8List record) async {
+      state.sessions[_key(name, device)] = record;
+    }
+
+    Future<Uint8List?> getIdentity(String name, int device) async =>
         state.identities[_key(name, device)];
-    final saveIdentity = (String name, int device, Uint8List key) async =>
-        state.identities[_key(name, device)] = key;
+    Future<void> saveIdentity(String name, int device, Uint8List key) async {
+      state.identities[_key(name, device)] = key;
+    }
+
     late Uint8List plaintext;
     if (type == 3) {
       plaintext = await messageDecryptPrekeyWithCallbacks(
